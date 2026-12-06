@@ -72,6 +72,7 @@ Ferramentas CRM diretas (`crm_create_*`, `crm_enrich_*`, `crm_update_task` e as 
   - **v7**: descoberta incremental (`pending_cursors`, `pending_activity`).
   - **v8**: trava de concorrência por trabalho (`preparation_locks`).
   - **v9**: anexos entregues por completo a cada cliente OAuth (`attachment_reads`, 24 h) e anexos já cobertos por análise de cada cliente (`attachment_coverage`, 90 dias).
+  - **v10**: trabalhos encerrados como não cliente (`closures`, 90 dias), com origem `analysis`, `review` ou `policy`, lidos por `automation_list_closures`.
 - **Transações curtas**: reservas, fencing e CAS usam blocos síncronos curtos `transactionSync`; cálculo de hashes e chamadas de rede permanecem fora das transações.
 - **Vínculo de conta**: a ativação vincula os IDs verificados de CRM e Chat em `account_binding`; divergência falha com `ACCOUNT_RECONFIGURATION_REQUIRED`.
 

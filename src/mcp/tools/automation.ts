@@ -11,6 +11,7 @@ import {
   applyInputSchema,
   customerContextInputSchema,
   listReviewsInputSchema,
+  listClosuresInputSchema,
   reviewResolutionInputSchema,
   reprocessInputSchema,
   auditInputSchema,
@@ -128,6 +129,14 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'Read-only bounded review list for this actor, optionally filtered by customer. Resume with the returned cursor. Reading creates no work, facts or CRM records.',
     true,
     (s, i) => s.listReviews(i),
+  );
+  register(
+    'automation_list_closures',
+    'reviews',
+    listClosuresInputSchema,
+    'Read-only bounded list of work this actor closed as not a customer, newest first: origin analysis (agent claim), review (operator decision) or policy (ignored contact), category, conversations and the untrusted description and sources. Resume with the returned cursor. Reading creates no work and never writes CRM.',
+    true,
+    (s, i) => s.listClosures(i),
   );
   register(
     'automation_resolve_review',

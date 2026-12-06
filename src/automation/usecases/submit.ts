@@ -171,12 +171,17 @@ async function closeNonCustomer(
   await ctx.repository.savePlan(plan, state.basis);
   if (attachments.read.length) await ctx.repository.markAttachmentsCovered(state.customerId, attachments.read);
   if (plan.state === 'noop')
-    await ctx.repository.recordNonCustomerClosure(
-      state.lease.workId,
-      state.lease.owner,
-      selection.category,
-      policy.version,
-    );
+    await ctx.repository.recordNonCustomerClosure(state.lease, {
+      workId: state.lease.workId,
+      customerId: state.customerId,
+      conversationIds: state.conversationIds,
+      origin: 'analysis',
+      category: selection.category,
+      description: selection.description,
+      sources: selection.sources.map((s) => ({ kind: s.kind, id: s.id })),
+      policyVersion: policy.version,
+      closedAt: new Date().toISOString(),
+    });
   if (state.discoveryId) state.discoveryPlanId = plan.planId;
   await persistWorkflow(ctx.repository, state);
   return plan;

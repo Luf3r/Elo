@@ -17,7 +17,7 @@ describe('Streamable HTTP MCP', () => {
     [
       'with CRM and Chat',
       { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: 'unit-chat-token', AGENDOR_CHAT_ACCOUNT_ID: '7001' },
-      44,
+      45,
     ],
   ] as const)('lists the configured tool set %s', async (_description, overrides, count) => {
     const { data, response } = await rpc<ToolListResult>('tools/list', {}, testEnv(overrides));

@@ -2,7 +2,7 @@
 
 > Arquivo gerado automaticamente por `npm run docs:tools` (`scripts/docs-tools.ts`) a partir de `tools/list` real do servidor (`createServer` com `env` sintético CRM + Chat configurados). Não edite manualmente.
 
-Total de ferramentas registradas com CRM e Chat configurados: **44** (sem segredos CRM/Chat: **1**; apenas CRM: **23**; apenas Chat: **9**).
+Total de ferramentas registradas com CRM e Chat configurados: **45** (sem segredos CRM/Chat: **1**; apenas CRM: **23**; apenas Chat: **9**).
 
 | Ferramenta | Leitura/Escrita | Escopos (`_meta.securitySchemes`) | Condição de disponibilidade | Anotações MCP |
 |---|---|---|---|---|
@@ -45,6 +45,7 @@ Total de ferramentas registradas com CRM e Chat configurados: **44** (sem segred
 | `automation_get_operation` | Leitura | `automation:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |
 | `automation_get_customer_context` | Leitura | `automation:read`, `chat:read`, `crm:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |
 | `automation_list_reviews` | Leitura | `automation:read`, `chat:read`, `crm:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |
+| `automation_list_closures` | Leitura | `automation:read`, `chat:read`, `crm:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |
 | `automation_resolve_review` | Escrita | `automation:manage`, `chat:read`, `crm:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `automation_get_status` | Leitura | `automation:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |
 | `automation_list_audit` | Leitura | `automation:read` | Requer CRM (`AGENDOR_CRM_TOKEN`) e Chat (`AGENDOR_CHAT_TOKEN` + `AGENDOR_CHAT_ACCOUNT_ID` numérico) configurados | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |

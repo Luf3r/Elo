@@ -51,6 +51,7 @@ const automationNames = [
   'get_operation',
   'get_customer_context',
   'list_reviews',
+  'list_closures',
   'list_audit',
   'resolve_review',
   'get_status',
@@ -59,10 +60,10 @@ const automationNames = [
 ].map((n) => `automation_${n}`);
 
 describe('agent workflow MCP boundary', () => {
-  it('publishes exactly 44 tools when both products are configured', async () => {
+  it('publishes exactly 45 tools when both products are configured', async () => {
     const { data } = await rpc<ToolListResult>('tools/list', {}, configured());
     const tools = data.result?.tools ?? [];
-    expect(tools).toHaveLength(44);
+    expect(tools).toHaveLength(45);
     for (const name of automationNames) {
       const tool = tools.find((t) => t.name === name);
       expect(tool, name).toBeDefined();
