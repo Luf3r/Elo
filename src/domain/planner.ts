@@ -38,22 +38,9 @@ function validate(
   resolution: ResolutionBundle,
   policy: AutomationPolicy,
 ): string[] {
-  if (
-    !preparedWorkSchema.safeParse(work).success ||
-    !resolutionBundleSchema.safeParse(resolution).success ||
-    !automationPolicySchema.safeParse(policy).success
-  )
-    return ['INVALID_PLANNER_INPUT'];
-  if (policy.mode === 'disabled') return ['AUTOMATION_DISABLED'];
-  if (work.catalogVersion !== work.snapshot.catalog.version) return ['CATALOG_VERSION_MISMATCH'];
-  if (
-    !work.coverage.complete ||
-    work.coverage.missingReasons.length ||
-    !work.snapshot.candidates.coverage.complete ||
-    work.snapshot.candidates.coverage.missingReasons.length ||
-    work.snapshot.conversations.some((c) => !c.coverage.complete || c.coverage.missingReasons.length)
-  )
-    return ['SNAPSHOT_COVERAGE_INCOMPLETE'];
+  if (!resolutionBundleSchema.safeParse(resolution).success) return ['INVALID_PLANNER_INPUT'];
+  const gate = snapshotGate(work, policy);
+  if (gate.length) return gate;
   if (
     resolution.customer.kind === 'create' &&
     resolution.customer.proposal.kind === 'new' &&
@@ -74,10 +61,36 @@ function validate(
     )
   )
     return ['RESOLUTION_SOURCE_UNVERIFIED'];
+  return analysisEvidence(analysis, work, policy, resolution);
+}
+
+function snapshotGate(work: PreparedWork, policy: AutomationPolicy): string[] {
+  if (!preparedWorkSchema.safeParse(work).success || !automationPolicySchema.safeParse(policy).success)
+    return ['INVALID_PLANNER_INPUT'];
+  if (policy.mode === 'disabled') return ['AUTOMATION_DISABLED'];
+  if (work.catalogVersion !== work.snapshot.catalog.version) return ['CATALOG_VERSION_MISMATCH'];
+  if (
+    !work.coverage.complete ||
+    work.coverage.missingReasons.length ||
+    !work.snapshot.candidates.coverage.complete ||
+    work.snapshot.candidates.coverage.missingReasons.length ||
+    work.snapshot.conversations.some((c) => !c.coverage.complete || c.coverage.missingReasons.length)
+  )
+    return ['SNAPSHOT_COVERAGE_INCOMPLETE'];
+  return [];
+}
+
+function analysisEvidence(
+  analysis: AgentAnalysis,
+  work: PreparedWork,
+  policy: AutomationPolicy,
+  resolution?: ResolutionBundle,
+): string[] {
+  const sources = knownSources(work);
   const parsed = createAnalysisInputSchema({
     sourceRefs: sources.filter((s): s is SourceRef & { kind: 'message' | 'contact' | 'crm' } => s.kind !== 'operator'),
     candidates: work.snapshot.candidates.candidates.map((c) => c.ref),
-    existingDemandIds: resolution.demands.demands.flatMap((d) => (d.kind === 'resolved' ? [d.demandId] : [])),
+    existingDemandIds: resolution?.demands.demands.flatMap((d) => (d.kind === 'resolved' ? [d.demandId] : [])) ?? [],
     catalog: work.snapshot.catalog,
     policy,
   }).safeParse({
