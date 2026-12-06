@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { findIgnoredContact } from '../../src/domain/ignored-contacts';
 import { resolveCustomer } from '../../src/domain/identity';
 import { buildNonCustomerPlan } from '../../src/domain/planner';
+import { applyReviewDecision } from '../../src/domain/reviews';
 import { automationPolicySchema, updatePolicyInputSchema } from '../../src/domain/policy-types';
-import { agentAnalysisSchema, type AgentAnalysis } from '../../src/domain/schemas/analysis';
+import { agentAnalysisSchema, reviewDecisionSchema, type AgentAnalysis } from '../../src/domain/schemas/analysis';
 import { buildCandidates, buildPolicy } from '../fixtures/builders';
 import { plannerPolicy, plannerWork, source } from '../fixtures/planner';
 
@@ -145,5 +146,30 @@ describe('not-customer analysis', () => {
   it('never resolves a CRM identity from a non-customer selection', () => {
     const resolution = resolveCustomer(notCustomer(), buildCandidates([]), plannerWork().snapshot.catalog);
     expect(resolution).toMatchObject({ kind: 'review', reviewReasons: ['NOT_CUSTOMER_SELECTION'] });
+  });
+});
+
+describe('not-customer review decision', () => {
+  it('requires a category and a bounded reason', () => {
+    const decision = { kind: 'markNotCustomer', category: 'vendor', reason: 'Fornecedor.' };
+    expect(reviewDecisionSchema.safeParse(decision).success).toBe(true);
+    expect(reviewDecisionSchema.safeParse({ ...decision, reason: '' }).success).toBe(false);
+    expect(reviewDecisionSchema.safeParse({ ...decision, reason: 'x'.repeat(501) }).success).toBe(false);
+    expect(reviewDecisionSchema.safeParse({ ...decision, category: 'customer' }).success).toBe(false);
+  });
+
+  it('is terminal and never replays into a new analysis', () => {
+    const analysis = notCustomer();
+    expect(() =>
+      applyReviewDecision(analysis, {
+        reviewId: 'review-1',
+        version: 2,
+        sourceSnapshotVersion: 1,
+        sourceRefs: [],
+        analysis,
+        policyVersion: 1,
+        decision: { kind: 'markNotCustomer', category: 'internal', reason: 'Equipe interna.' },
+      }),
+    ).toThrow('REVIEW_DECISION_TERMINAL');
   });
 });

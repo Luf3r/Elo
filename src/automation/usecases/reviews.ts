@@ -20,5 +20,9 @@ export async function resolveReview(ctx: WorkflowContext, raw: unknown) {
   requireAutomationOperation(ctx.auth, 'resolveReview');
   const caller = automationActor(ctx.auth);
   const input = parseInput(reviewResolutionInputSchema, raw);
-  return { review: await ctx.repository.resolveReview(input, caller), actionRequired: 'prepare' as const };
+  const review = await ctx.repository.resolveReview(input, caller);
+  return {
+    review,
+    actionRequired: input.decision.kind === 'markNotCustomer' ? ('done' as const) : ('prepare' as const),
+  };
 }

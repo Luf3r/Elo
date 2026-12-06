@@ -82,6 +82,8 @@ export class AccountRepository {
       getWorkflow: (workId) => this.work.getWorkflow(workId),
       checkBasis: (basis, allowExpired) => this.work.checkBasis(basis, allowExpired),
       getExecutionPolicy: () => this.plans.getExecutionPolicy(),
+      closePendingActivity: (eventId, closureId) => this.discovery.closePendingActivity(eventId, closureId),
+      recordClosure: (record, owner) => this.closures.record(record, owner),
       recordAudit: (action, targetId, version, owner, now) =>
         this.audit.recordAudit(action, targetId, version, owner, now),
     });

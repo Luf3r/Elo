@@ -142,7 +142,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'automation_resolve_review',
     'resolveReview',
     reviewResolutionInputSchema,
-    'Record an operator decision against the exact review version. Invalidates old plans and requires fresh preparation/analysis before apply. A review decision never grants CRM mutation capabilities.',
+    'Record an operator decision against the exact review version. Invalidates old plans and requires fresh preparation/analysis before apply. markNotCustomer (category and reason) closes the work at once as not a customer, without CRM writes, unless it already reserved CRM commands. A review decision never grants CRM mutation capabilities.',
     false,
     (s, i) => s.resolveReview(i),
   );

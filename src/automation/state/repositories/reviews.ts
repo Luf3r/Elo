@@ -9,12 +9,15 @@ import {
   type WorkflowState,
 } from '../../service-state';
 import type { AgentAnalysis, AutomationPolicy, PlanBasis, SnapshotManifest, WorkLease } from '../../types';
+import type { ClosureRecord } from '../../schemas/operations';
 import { EVIDENCE_RETENTION_MS, type AuditAction } from './audit';
 
 export interface ReviewsDeps {
   getWorkflow: (workId: string) => WorkflowState | undefined;
   checkBasis: (basis: PlanBasis, allowExpired?: boolean) => SnapshotManifest;
   getExecutionPolicy: () => AutomationPolicy | undefined;
+  closePendingActivity: (eventId: string, closureId: string) => void;
+  recordClosure: (record: ClosureRecord, owner: WorkLease['owner']) => void;
   recordAudit: (
     action: AuditAction,
     targetId: string,
@@ -160,7 +163,38 @@ export class ReviewsRepository {
         version: review.version + 1,
         decision: input.decision,
       };
-      if (decision.kind !== 'reject') {
+      if (decision.kind === 'markNotCustomer') {
+        const workflow = this.deps.getWorkflow(review.workId);
+        if (
+          !workflow ||
+          workflow.direct ||
+          workflow.customerId !== review.customerId ||
+          workflow.lease.owner.userId !== owner.userId ||
+          workflow.lease.owner.clientId !== owner.clientId
+        )
+          throw Error('REVIEW_WORK_UNAVAILABLE');
+        // A work that already reserved CRM commands may have effects; closing it would hide them.
+        if (this.sql.exec('SELECT 1 FROM commands WHERE work_id = ? LIMIT 1', review.workId).toArray().length)
+          throw Error('REVIEW_WORK_HAS_EFFECTS');
+        const policyVersion = this.deps.getExecutionPolicy()?.version ?? 1;
+        if (workflow.discoveryId) this.deps.closePendingActivity(workflow.discoveryId, 'closed:' + review.workId);
+        this.deps.recordClosure(
+          {
+            workId: review.workId,
+            customerId: review.customerId,
+            conversationIds: workflow.conversationIds,
+            origin: 'review',
+            category: decision.category,
+            description: decision.reason,
+            sources: [{ kind: 'operator', id: `${owner.userId}:${owner.clientId}` }],
+            reviewId: review.reviewId,
+            policyVersion,
+            closedAt: new Date().toISOString(),
+          },
+          owner,
+        );
+        this.deps.recordAudit(`work_closed_not_customer_${decision.category}`, review.workId, policyVersion, owner);
+      } else if (decision.kind !== 'reject') {
         const workflow = this.deps.getWorkflow(review.workId);
         if (
           !workflow?.work ||

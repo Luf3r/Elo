@@ -27,6 +27,13 @@ export const reviewDecisionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('correctFacts'), facts: z.array(submittedFactSchema).min(1).max(500) }),
   z.strictObject({ kind: z.literal('approvePlan'), planId: key, planVersion: version }),
   z.strictObject({ kind: z.literal('reject'), reason: z.string().min(1).max(2000) }),
+  z
+    .strictObject({
+      kind: z.literal('markNotCustomer'),
+      category: nonCustomerCategorySchema,
+      reason: z.string().min(1).max(500),
+    })
+    .describe('Close the work as not a customer (staff, partner laboratory, vendor or other); never writes CRM.'),
 ]);
 export const selectionSchema = z.union([
   entityRefSchema,
