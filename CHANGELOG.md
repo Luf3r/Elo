@@ -26,6 +26,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **Direção das mensagens do Chat (correção)**: o adaptador passa a mapear o `message_type` numérico que a API real envia (enum herdado do Chatwoot: `0` entrada, `1` saída, `2` atividade, `3` template automático de saída) para `direction`. Antes só os valores em texto eram aceitos e, em produção, toda mensagem chegava como `unknown`, o que fazia o planner descartar qualquer evento da equipe (preparação, proposta enviada) e impedia o avanço de etapa. Valores fora do enum continuam `unknown`.
+
 ## [0.3.0] — 2026-12-06
 
 - **Dependências**: `jose` 6.2.17 → 6.2.19, `agents` 0.33.0 → 0.34.0 com `@modelcontextprotocol/inspector` 2.16.0 (grupo `mcp-stack`) e grupo de desenvolvimento (entre outros, `wrangler` 4.170.0, `@cloudflare/vitest-plugin` 1.10.2, `eslint` 10.16.0, `typescript-eslint` 8.74.0, `prettier` 3.10.2). TypeScript 7 e `@vitest/coverage-istanbul` 5 ficam de fora: dependem de `typescript-eslint` e do Vitest 5.

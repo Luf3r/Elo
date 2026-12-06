@@ -182,6 +182,22 @@ export function summarizeConversation(value: Conversation) {
     ...(latestMessage ? { latestMessage } : {}),
   };
 }
+/** Chatwoot-derived wire enum: 0 incoming, 1 outgoing, 2 activity, 3 template (automatic outgoing). */
+const MESSAGE_DIRECTIONS = new Map<unknown, 'incoming' | 'outgoing' | 'activity'>([
+  [0, 'incoming'],
+  [1, 'outgoing'],
+  [2, 'activity'],
+  [3, 'outgoing'],
+  ['incoming', 'incoming'],
+  ['outgoing', 'outgoing'],
+  ['activity', 'activity'],
+  ['template', 'outgoing'],
+]);
+
+function messageDirection(value: unknown): 'incoming' | 'outgoing' | 'activity' | 'unknown' {
+  return MESSAGE_DIRECTIONS.get(value) ?? 'unknown';
+}
+
 export function summarizeMessage(value: Message) {
   const conversationId = positive(value.conversation_id);
   const content = text(value.content);
@@ -192,14 +208,7 @@ export function summarizeMessage(value: Message) {
   const senderName = text(sender?.name);
   const senderId = positive(sender?.id);
   // Explicit wire values only: a name or private flag never proves authorship/direction.
-  const direction =
-    value.message_type === 'incoming'
-      ? ('incoming' as const)
-      : value.message_type === 'outgoing'
-        ? ('outgoing' as const)
-        : value.message_type === 'activity'
-          ? ('activity' as const)
-          : ('unknown' as const);
+  const direction = messageDirection(value.message_type);
   return {
     id: value.id,
     ...(conversationId !== undefined ? { conversationId } : {}),
