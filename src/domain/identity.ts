@@ -29,6 +29,8 @@ export function resolveCustomer(
     ...(candidates.verifiedLinks ?? []).flatMap((l) => l.sourceRefs),
   ]);
   const review = (...reviewReasons: string[]): CustomerResolution => ({ kind: 'review', sourceRefs, reviewReasons });
+  // A non-customer claim never resolves to a CRM identity; submit closes it separately.
+  if (input.customerSelection.kind === 'notCustomer') return review('NOT_CUSTOMER_SELECTION');
   if (candidates.crmContactLink?.status === 'verified' && input.customerSelection.kind === 'person') {
     const linked = candidates.candidates.find(
       (c) => c.ref.kind === 'person' && c.ref.id === candidates.crmContactLink!.crmPersonId,

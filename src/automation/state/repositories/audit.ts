@@ -28,6 +28,7 @@ export type AuditAction =
   | 'preparation_lock_acquired'
   | 'preparation_lock_released'
   | `work_ignored_by_policy_${NonCustomerCategory}`
+  | `work_closed_not_customer_${NonCustomerCategory}`
   | `preparation_deferred_${string}`
   | `preparation_failed_${string}`;
 
