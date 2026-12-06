@@ -220,6 +220,15 @@ export class AutomationAccount extends DurableObject<Env> {
   async completeCommand(input: CommandCompletion) {
     return this.repository.completeCommand(input);
   }
+  async recordAttachmentDelivery(...args: Parameters<AccountRepository['recordAttachmentDelivery']>) {
+    return this.repository.recordAttachmentDelivery(...args);
+  }
+  async getAttachmentEvidence(...args: Parameters<AccountRepository['getAttachmentEvidence']>) {
+    return this.repository.getAttachmentEvidence(...args);
+  }
+  async markAttachmentsCovered(...args: Parameters<AccountRepository['markAttachmentsCovered']>) {
+    return this.repository.markAttachmentsCovered(...args);
+  }
   async takeBudget(product: 'crm' | 'chat', now: number) {
     return takeBudget(this.ctx.storage, product, now);
   }

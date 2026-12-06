@@ -2459,21 +2459,146 @@ exports[`characterization snapshots for automation preview flows and planner > c
     },
   },
   "submitPlan": {
-    "after": [],
+    "after": [
+      {
+        "certainty": "confirmed",
+        "entity": "organization",
+        "field": "name",
+        "sources": [
+          {
+            "id": "101:201",
+            "kind": "message",
+            "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+          },
+        ],
+        "value": "Synthetic Customer",
+      },
+      {
+        "certainty": "confirmed",
+        "clientKey": "request-a",
+        "entity": "demand",
+        "field": "title",
+        "sources": [
+          {
+            "id": "101:201",
+            "kind": "message",
+            "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+          },
+        ],
+        "value": "Water analysis",
+      },
+      {
+        "certainty": "confirmed",
+        "clientKey": "request-a",
+        "entity": "demand",
+        "field": "description",
+        "sources": [
+          {
+            "id": "101:201",
+            "kind": "message",
+            "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+          },
+        ],
+        "value": "<!-- elotenant:auto:start -->
+Water analysis
+Four samples; collection to be confirmed
+<!-- elotenant:auto:end -->",
+      },
+    ],
     "analysisRevision": 1,
     "before": [],
-    "orderedCommands": [],
-    "pendingFields": [],
+    "orderedCommands": [
+      {
+        "before": [],
+        "commandKey": "customer:customer:<UUID:1>",
+        "dependencies": [],
+        "kind": "create_organization",
+        "payload": {
+          "name": "Synthetic Customer",
+        },
+        "requiredCapabilities": [
+          "crm:create",
+        ],
+        "sourceRefs": [
+          {
+            "id": "101:201",
+            "kind": "message",
+            "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+          },
+        ],
+      },
+      {
+        "before": [],
+        "commandKey": "deal:<UUID:4>",
+        "dependencies": [
+          "customer:customer:<UUID:1>",
+        ],
+        "kind": "create_deal",
+        "payload": {
+          "description": "<!-- elotenant:auto:start -->
+Water analysis
+Four samples; collection to be confirmed
+<!-- elotenant:auto:end -->",
+          "title": "Water analysis",
+        },
+        "requiredCapabilities": [
+          "crm:create",
+        ],
+        "sourceRefs": [
+          {
+            "id": "101:201",
+            "kind": "message",
+            "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+          },
+        ],
+        "target": {
+          "commandKey": "customer:customer:<UUID:1>",
+          "kind": "organization",
+        },
+      },
+      {
+        "before": [],
+        "commandKey": "stage:<UUID:4>",
+        "dependencies": [
+          "deal:<UUID:4>",
+        ],
+        "kind": "change_stage",
+        "patch": {
+          "dealStage": 1,
+          "funnel": 10,
+        },
+        "requiredCapabilities": [
+          "crm:write",
+        ],
+        "sourceRefs": [
+          {
+            "id": "101:201",
+            "kind": "message",
+            "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+          },
+        ],
+        "target": {
+          "commandKey": "deal:<UUID:4>",
+          "kind": "deal",
+        },
+      },
+    ],
+    "pendingFields": [
+      "value",
+      "ownerUser",
+    ],
     "planId": "plan:<UUID:1>:1:2",
     "policyVersion": 2,
-    "reviewIds": [
-      "review:<UUID:1>:1",
+    "reviewIds": [],
+    "reviewReasons": [],
+    "sourceRefs": [
+      {
+        "id": "101:201",
+        "kind": "message",
+        "revision": "4fb531d085ccf2e17d6d073c44913f9f2b16a7d7d9f2b82e123593b1f3c0930a",
+      },
     ],
-    "reviewReasons": [
-      "SNAPSHOT_COVERAGE_INCOMPLETE",
-    ],
-    "sourceRefs": [],
-    "state": "review",
+    "state": "ready",
     "version": 1,
     "workId": "<UUID:1>",
   },

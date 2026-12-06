@@ -15,6 +15,7 @@ import type {
   SyncPlan,
   WorkLease,
 } from '../types';
+import { AttachmentsRepository, type AttachmentDelivery } from './repositories/attachments';
 import { AuditRepository, EVIDENCE_RETENTION_MS, type AuditAction } from './repositories/audit';
 import { CommandsRepository } from './repositories/commands';
 import {
@@ -39,6 +40,7 @@ export {
 
 /** Thin repository facade composing aggregate repositories for the account Durable Object. */
 export class AccountRepository {
+  private readonly attachments: AttachmentsRepository;
   private readonly audit: AuditRepository;
   private readonly discovery: DiscoveryRepository;
   private readonly work: WorkRepository;
@@ -99,6 +101,20 @@ export class AccountRepository {
       getOperation: (id) => this.commands.getOperation(id),
       getExecutionCommand: (key) => this.commands.getExecutionCommand(key),
     });
+    this.attachments = new AttachmentsRepository(storage);
+  }
+
+  recordAttachmentDelivery(delivery: AttachmentDelivery, owner: WorkLease['owner']) {
+    this.attachments.recordDelivery(delivery, owner);
+  }
+  getAttachmentEvidence(owner: WorkLease['owner'], conversationIds: number[], customerId: string) {
+    return {
+      delivered: this.attachments.deliveredTo(owner, conversationIds),
+      covered: this.attachments.coveredFor(customerId),
+    };
+  }
+  markAttachmentsCovered(customerId: string, attachmentIds: number[]) {
+    this.attachments.markCovered(customerId, attachmentIds);
   }
 
   prepareOperation(input: OperationInput) {

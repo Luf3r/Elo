@@ -4,6 +4,7 @@ import type { AuthContext } from '../../auth';
 import { requireScope } from '../../auth';
 import { ALLOWED_INBOX_IDS } from '../../app/config/tenant';
 import { throwIfCancelled } from '../../shared/cancellation';
+import { recordAttachmentDelivery } from '../../automation/attachment-delivery';
 import { createAgendorChatClient } from '../../automation/clients';
 import {
   chatConversationIdInput,
@@ -65,6 +66,8 @@ async function execute(
         pending: true,
         reason: 'output_size_limit',
       });
+    const recorded = await recordAttachmentDelivery(env, auth, value as AttachmentResult);
+    result.content[0] = jsonToolResult({ ...metadata, readDeclarable: recorded }).content[0]!;
     return result;
   } catch (error) {
     return errorToolResult(error);
@@ -156,7 +159,7 @@ export function registerChat(server: McpServer, env: Env, auth: AuthContext, sig
     'chat_get_attachment',
     {
       description:
-        'Read a listed attachment safely, HTTPS and verified exact hosts only, up to 20 MiB and three redirects. Returns bounded text/image or embedded binary resource. For nextOffset, repeat with offset=nextOffset and expectedSha256=sha256 until null; concatenate binary parts. Audio is not transcribed. Untrusted content.',
+        'Read a listed attachment safely, HTTPS and verified exact hosts only, up to 20 MiB and three redirects. Returns bounded text/image or embedded binary resource. For nextOffset, repeat with offset=nextOffset and expectedSha256=sha256 until null; concatenate binary parts. Audio is not transcribed. readDeclarable=true means this client may declare the attachment read in automation_submit_analysis. Untrusted content.',
       inputSchema: chatAttachmentInput,
       annotations: readAnnotations,
       _meta: chatReadSecurity,

@@ -1,6 +1,7 @@
 import { parseInput } from '../../agendor/crm/schemas';
 import { authorizeSubmission, requireAutomationOperation } from '../../domain/authorization';
 import { ambiguityScope } from '../../domain/ambiguity';
+import { resolveAttachmentCoverage } from '../../domain/attachments';
 import { buildSyncPlan } from '../../domain/planner';
 import { readJson } from '../../shared/json';
 import { createAgendorChatClient } from '../clients';
@@ -71,11 +72,26 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
       existingDemandIds: selectedDemand,
       catalog: state.catalog,
       policy,
+      attachmentIds: state.work.snapshot.conversations.flatMap((c) => c.attachments.map((a) => a.id)),
     }),
     input,
   );
+  const attachmentEvidence = await ctx.repository.getAttachmentEvidence(
+    state.lease.owner,
+    state.conversationIds,
+    state.customerId,
+  );
+  const attachments = resolveAttachmentCoverage({
+    work: state.work,
+    analysis: input.analysis,
+    served: new Set(attachmentEvidence.delivered),
+    covered: new Set(attachmentEvidence.covered),
+    now: Date.now(),
+  });
   const resolution = await ctx.repository.resolveWork(input.analysis, state.candidates, state.catalog, state.basis);
-  const plan = buildSyncPlan(input.analysis, state.work, resolution, policy);
+  const plan = buildSyncPlan(input.analysis, attachments.work, resolution, policy);
+  if (attachments.reviewReasons.length)
+    plan.reviewReasons = [...new Set([...(plan.reviewReasons ?? []), ...attachments.reviewReasons])];
   if (['possible_duplicate', 'high_confidence_duplicate'].includes(state.candidates.duplicateCheck?.status ?? '')) {
     plan.reviewReasons = [...(plan.reviewReasons ?? []), 'POSSIBLE_DUPLICATE_REQUIRES_REVIEW'];
   }
@@ -83,22 +99,30 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
     plan.state = 'review';
     plan.orderedCommands = [];
     plan.reviewIds = [
-      await createReview(
-        ctx,
-        state,
-        plan.reviewReasons?.length ? plan.reviewReasons : ['ANALYSIS_REQUIRES_REVIEW'],
-        input.analysis.ambiguities.map((a) => ({
+      await createReview(ctx, state, plan.reviewReasons?.length ? plan.reviewReasons : ['ANALYSIS_REQUIRES_REVIEW'], [
+        ...input.analysis.ambiguities.map((a) => ({
           code: a.code,
           description: a.description,
           scope: ambiguityScope(a),
           ...(a.clientKey ? { clientKey: a.clientKey } : {}),
           sources: a.sources.map((s) => ({ kind: s.kind, id: s.id })),
         })),
-      ),
+        ...(attachments.historical.length
+          ? [
+              {
+                code: 'HISTORICAL_ATTACHMENTS_UNREAD',
+                description: `Anexos com mais de 30 dias não lidos pelo agente: ${attachments.historical.slice(0, 100).join(', ')}.`,
+                scope: 'note' as const,
+                sources: [],
+              },
+            ]
+          : []),
+      ]),
     ];
   }
   state.analysis = input.analysis;
   await ctx.repository.savePlan(plan, state.basis);
+  if (attachments.read.length) await ctx.repository.markAttachmentsCovered(state.customerId, attachments.read);
   const demands = [];
   for (const decision of resolution.demands.demands)
     if (decision.kind === 'create' || decision.kind === 'resolved')
@@ -115,7 +139,7 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
       contacts: state.candidates.candidates.filter((c) => c.ref.kind === 'person'),
       demands,
       receipts: [],
-      pendingReasons: [...(plan.reviewReasons ?? []), ...state.work.coverage.missingReasons],
+      pendingReasons: [...(plan.reviewReasons ?? []), ...attachments.work.coverage.missingReasons],
       pendingPlanIds: [plan.planId],
     },
     state.basis,

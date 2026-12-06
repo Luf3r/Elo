@@ -134,6 +134,17 @@ export const migrations: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 9,
+    up(sql) {
+      sql.exec(`
+        CREATE TABLE attachment_reads (attachment_id INTEGER NOT NULL, conversation_id INTEGER NOT NULL, user_id TEXT NOT NULL, client_id TEXT NOT NULL, sha256 TEXT NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (attachment_id, user_id, client_id));
+        CREATE INDEX attachment_reads_expiry ON attachment_reads(expires_at);
+        CREATE TABLE attachment_coverage (customer_id TEXT NOT NULL, attachment_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (customer_id, attachment_id));
+        CREATE INDEX attachment_coverage_expiry ON attachment_coverage(expires_at);
+      `);
+    },
+  },
 ];
 
 /** Apply pending migrations in ascending version order inside one synchronous transaction. */
