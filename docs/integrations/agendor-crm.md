@@ -2,6 +2,11 @@
 
 Contrato vigente e limites do adaptador `src/agendor/crm/`.
 
+## Documentação oficial
+
+- Referência da API V3 (ReDoc): <https://api.agendor.com.br/docs/>, gerada a partir de <https://api.agendor.com.br/v3/swagger.json>.
+- A introdução da referência documenta autenticação, paginação (`meta.totalCount` e `links`) e webhooks; não documenta limites de taxa, além de citar `429` em `GET /tasks`.
+
 ## Autenticação, transporte e orçamento
 
 - **Origem fixa**: `https://api.agendor.com.br/v3` (autenticação por token `AGENDOR_CRM_TOKEN`, sem URLs ou contas arbitrárias).
@@ -28,3 +33,16 @@ Contrato vigente e limites do adaptador `src/agendor/crm/`.
   - Permanecem bloqueados por semântica de coleção não comprovada: escrita de `products_entities` (inclusive preços) e substituição em `PUT` de `customFields` e `assigned_users`.
   - `dealStage` em mudança de etapa representa a **sequência** da etapa, e `funnel` informa o ID inteiro do funil quando diferente do padrão.
   - Status ganho/perdido não é exposto; exclusões e rotas arbitrárias não existem.
+
+## Recursos documentados e ainda não usados
+
+Levantamento feito em 2026-11-20 sobre a referência oficial. Nenhum destes recursos foi comprovado contra a conta real.
+
+| Recurso | Possível uso | Observação |
+|---|---|---|
+| Webhooks (`/integrations/subscriptions`) | Saber quando um humano altera negócio, etapa, pessoa ou atividade (`on_deal_updated`, `on_deal_stage_updated`, `on_deal_won`, `on_deal_lost`, `on_activity_*` e outros) para invalidar planos e acompanhar negócios sem varredura | As entregas aceitam um cabeçalho de autenticação fixo por assinatura (`auth_header_name`/`auth_header_value`), não uma assinatura HMAC; `401`/`403`/`404` contam como entregues e não são repetidos. Exige decisão própria (ADR) antes de qualquer endpoint de ingresso |
+| `PUT /deals/{id}/status` | Marcar negócio como ganho, perdido (`lossReason`) ou reaberto | Hoje bloqueado por decisão; abrir exige nova capacidade e revisão humana |
+| `GET /deals/movements_history` | Histórico de mudanças de etapa e status por janela (`since`, `days_interval` até 30 dias) para acompanhamento | Somente leitura |
+| `POST /people/upsert` e `POST /organizations/upsert` | Criar ou atualizar por CPF/e-mail ou nome/CNPJ sem busca prévia | Não resolve a corrida com o criador nativo de Pessoa ([ADR-006](../decisions/ADR-006-criador-nativo-de-pessoa.md)) e pode atualizar o registro errado quando o nome coincide; não adotar sem análise |
+| `GET /users/me` | Confirmar a conta e o usuário do `AGENDOR_CRM_TOKEN` na ativação | Somente leitura |
+| Filtros extras de `GET /tasks` (`entityType`/`entityId`, `sortBy`, `excludePinned`) e `GET /voip_calls` | Acompanhamento de tarefas e chamadas por telefone | Somente leitura |

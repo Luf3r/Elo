@@ -2,6 +2,11 @@
 
 Contrato vigente e limites do adaptador `src/agendor/chat/`.
 
+## Documentação oficial
+
+- Coleção Postman pública da API: <https://documenter.getpostman.com/view/28016625/2sAXxV4UX5> (coleção "Agendor Chat Application", derivada da API do Chatwoot).
+- A coleção lista rotas e corpos de exemplo, mas quase não traz descrições, parâmetros de consulta ou respostas de exemplo. Paginação, filtros e formato das respostas só valem como contrato depois de comprovados contra a conta real (`npm run verify:chat-contract`, opt-in).
+
 ## Princípio somente leitura e conta fixa
 
 - **Origem fixa**: `https://chat.agendor.com.br/api/v1`, autenticada via header `api_access_token` (`AGENDOR_CHAT_TOKEN`) e conta numérica fixa `AGENDOR_CHAT_ACCOUNT_ID` (`7001`).
@@ -25,3 +30,33 @@ Contrato vigente e limites do adaptador `src/agendor/chat/`.
 - Regras de transporte: HTTPS, porta padrão, máximo de **3 redirects**, apenas origens exatas permitidas (`chat.agendor.com.br` e `agendor-chat-sa-production.s3.sa-east-1.amazonaws.com`), bloqueio de redes privadas/link-local e remoção do token `AGENDOR_CHAT_TOKEN` antes de seguir redirect para o S3.
 - Limites de conteúdo: máximo de **20 MiB** por arquivo; entrega em partes de até **192 KiB** (`offset` / `nextOffset` + `expectedSha256` para detectar alteração concorrente). Cada parte respeita o teto global de saída MCP de **512 KiB**.
 - Formatos: texto, imagens JPEG/PNG completas e recursos binários embutidos (PDF/áudio); áudio não é transcrito. Todo conteúdo de mensagem e anexo é evidência não confiável.
+
+## Rotas documentadas e ainda não usadas
+
+Levantamento feito em 2026-11-20 sobre a coleção oficial. Nenhuma destas rotas foi comprovada contra a conta real; todas são candidatas a avaliação, não capacidades do servidor.
+
+| Rota | Possível uso | Observação |
+|---|---|---|
+| `POST /accounts/{account}/conversations/filter` | Filtrar conversas no servidor do Chat (por exemplo, por inbox e última atividade), em vez de varrer páginas sem `links.next` confiável | Corpo do filtro não documentado na coleção; precisa de ensaio |
+| `GET /accounts/{account}/conversations/meta` | Contagens de conversas para conferir a cobertura do discovery | Formato da resposta não documentado |
+| `GET /profile` e `GET /accounts/{account}/inbox_members/{inbox}` | Comprovar que o usuário dono de `AGENDOR_CHAT_TOKEN` só enxerga as caixas permitidas | Verificado manualmente em 2026-11-20; veja [Isolamento do token](#isolamento-do-token-verificado-em-2026-11-20) |
+| `GET /accounts/{account}/contacts/{id}/notes` | Notas do contato como evidência adicional | Evidência não confiável, como as mensagens |
+| `GET /accounts/{account}/custom_attribute_definitions` e campos `custom_attributes`/`labels` | Atributos e etiquetas de contato e conversa como sinais de qualificação | Hoje a projeção descarta esses campos |
+| `POST /accounts/{account}/webhooks` e `automation_rules` | Disparo por evento em vez de varredura | A coleção não documenta assinatura nem cabeçalho de autenticação das entregas; continua valendo [ADR-003](../decisions/ADR-003-chat-somente-leitura.md) e a remoção de `/automation/chat-events` |
+
+Rotas de escrita (envio de mensagens, status, etiquetas, atributos, contatos, notas) continuam fora do escopo pelo ADR-003.
+
+## Isolamento do token (verificado em 2026-11-20)
+
+Sondagem manual só de leitura, feita pelo responsável com o token da implantação de produção, com saída restrita a IDs numéricos, papéis e contagens:
+
+- `GET /profile`: o usuário dono de `AGENDOR_CHAT_TOKEN` tem papel `agent` (não administrador) e pertence a uma única conta, a mesma de `AGENDOR_CHAT_ACCOUNT_ID`.
+- `GET /accounts/{account}/inboxes`: o token enxerga exatamente as caixas de `allowedInboxIds` da implantação, nenhuma a mais.
+- `GET /accounts/{account}/inbox_members/{inbox}`: o usuário do token é membro de cada uma dessas caixas, e todos os membros listados têm papel `agent`.
+
+Conclusão: o isolamento no transporte pendente desde a fase Zapia B ([histórico](../history/zapia-fase-b.md)) está atendido pela credencial. Como o token é de um atendente restrito a essas caixas, espera-se que o próprio Agendor Chat não entregue conversas de caixas externas, como camada adicional ao bloqueio do servidor pela allowlist. Limites da verificação:
+
+- Não foi feito o caso negativo de pedir, por ID, uma conversa de uma caixa da qual o usuário não é membro; a restrição por papel vem do comportamento do Chatwoot e não foi provada rota a rota.
+- O resultado vale para esta credencial. Trocar o token (rotação ou outro usuário) exige repetir a sondagem; um token de administrador enxergaria todas as caixas da conta.
+
+**Cuidado:** a resposta de `GET /profile` inclui os campos `access_token` e `pubsub_token`. Nunca registre, persista ou devolva o corpo bruto dessa rota; extraia apenas campos não sensíveis.
