@@ -72,6 +72,8 @@ export {
   listReviewsInputSchema,
   reviewResolutionInputSchema,
   auditInputSchema,
+  listClosuresInputSchema,
+  closureRecordSchema,
   reprocessInputSchema,
   automationStatusSchema,
 } from './schemas/operations';

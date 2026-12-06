@@ -85,7 +85,8 @@ async function fixture(contact: { id: number; phoneNumber?: string } = { id: 2 }
     });
   const actions = async () =>
     ((await service.getAudit({ limit: 100 })) as { entries: { action: string }[] }).entries.map((e) => e.action);
-  return { service, prepare, submit, actions, listMessages };
+  const closures = async () => ((await service.listClosures({})) as { closures: Record<string, unknown>[] }).closures;
+  return { service, prepare, submit, actions, closures, listMessages };
 }
 
 it.each([
@@ -106,6 +107,9 @@ it.each([
   });
   expect(f.listMessages).not.toHaveBeenCalled();
   expect(await f.actions()).toContain('work_ignored_by_policy_internal');
+  expect(await f.closures()).toEqual([
+    expect.objectContaining({ origin: 'policy', category: 'internal', conversationIds: [101], policyVersion: 3 }),
+  ]);
 });
 
 it('prepares normally when the contact is not on the list', async () => {
@@ -130,6 +134,15 @@ it('closes a non-customer analysis with a noop plan and an audit code', async ()
     closure: { kind: 'not_customer', category: 'laboratory' },
   });
   expect(await f.actions()).toContain('work_closed_not_customer_laboratory');
+  expect(await f.closures()).toEqual([
+    expect.objectContaining({
+      workId: prepared.work.workId,
+      origin: 'analysis',
+      category: 'laboratory',
+      description: 'Laboratório parceiro enviando laudo interno.',
+      sources: [expect.objectContaining({ kind: 'message' })],
+    }),
+  ]);
 });
 
 it('keeps a doubtful non-customer claim in review with the claim visible to the reviewer', async () => {
@@ -151,4 +164,26 @@ it('keeps a doubtful non-customer claim in review with the claim visible to the 
     expect.arrayContaining([expect.objectContaining({ code: 'NOT_CUSTOMER_CLAIM', scope: 'note' })]),
   );
   expect(await f.actions()).not.toContain('work_closed_not_customer_laboratory');
+  expect(await f.closures()).toEqual([]);
+});
+
+it('lists closures only for the owning actor with review grants, newest first, with a cursor', async () => {
+  const f = await fixture();
+  await f.service.updatePolicy({
+    expectedVersion: 2,
+    patch: { ignoredContacts: [{ chatContactId: 2, category: 'vendor', label: 'Fornecedor de reagentes' }] },
+  });
+  expect((await f.prepare(101)).state).toBe('ignored');
+  expect((await f.prepare(102)).state).toBe('ignored');
+  const first = (await f.service.listClosures({ limit: 1 })) as { closures: { workId: string }[]; cursor?: string };
+  expect(first.closures).toHaveLength(1);
+  expect(first.cursor).toBe(first.closures[0]!.workId);
+  const second = (await f.service.listClosures({ limit: 1, cursor: first.cursor })) as {
+    closures: { workId: string; description?: string }[];
+    cursor?: string;
+  };
+  expect(second.closures).toHaveLength(1);
+  expect(second.closures[0]).toMatchObject({ description: 'Fornecedor de reagentes' });
+  expect(second.cursor).toBeUndefined();
+  expect(new Set([first.closures[0]!.workId, second.closures[0]!.workId]).size).toBe(2);
 });

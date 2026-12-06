@@ -15,7 +15,7 @@ import { defaultAutomationPolicy, updatePolicy } from './usecases/policy';
 import { preflight } from './usecases/preflight';
 import { prepare } from './usecases/prepare';
 import { reprocess } from './usecases/reprocess';
-import { listReviews, resolveReview } from './usecases/reviews';
+import { listClosures, listReviews, resolveReview } from './usecases/reviews';
 import { getOperation, getStatus } from './usecases/status';
 import { submit } from './usecases/submit';
 
@@ -34,6 +34,7 @@ export function createAutomationService(env: Env, auth: AuthContext, signal?: Ab
     getOperation: (raw: string) => getOperation(ctx, raw),
     getCustomerContext: (customerId: string, demandId?: string) => getCustomerContext(ctx, customerId, demandId),
     listReviews: (raw: unknown) => listReviews(ctx, raw),
+    listClosures: (raw: unknown) => listClosures(ctx, raw),
     resolveReview: (raw: unknown) => resolveReview(ctx, raw),
     getStatus: () => getStatus(ctx),
     getAudit: (raw: unknown) => getAudit(ctx, raw),
