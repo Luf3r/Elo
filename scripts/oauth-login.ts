@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { isEntrypoint } from './lib/args.ts';
+import { isEntrypoint, parseCliArgs } from './lib/args.ts';
 import { origin, resource, writeLoginUrl, writeSession } from './lib/oauth-session.ts';
 
 interface OAuthMetadata {
@@ -28,8 +28,18 @@ async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return await response.json<T>();
 }
 
+const READ_SCOPE = 'crm:read chat:read offline_access';
+// Preview automation only: no CRM write, create, enrich or automation:manage.
+const AUTOMATION_PREVIEW_SCOPE = 'crm:read chat:read automation:read automation:process offline_access';
+
+/** Resolve the requested OAuth scope from CLI arguments; `--automation` adds preview automation scopes. */
+export function loginScope(argv: string[]): string {
+  const parsed = parseCliArgs(argv, { flags: ['--automation'], unknownOptionMessage: 'Unknown oauth:login option.' });
+  return parsed.flags.has('--automation') ? AUTOMATION_PREVIEW_SCOPE : READ_SCOPE;
+}
+
 /** Run the interactive localhost OAuth PKCE browser login flow and save the local session. */
-export async function runOauthLogin(): Promise<void> {
+export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
   const verifier = randomBytes(32).toString('base64url');
   const state = randomBytes(32).toString('base64url');
   let clientId = '';
@@ -136,7 +146,7 @@ export async function runOauthLogin(): Promise<void> {
       redirect_uri: redirectUri,
       response_type: 'code',
       resource,
-      scope: 'crm:read chat:read offline_access',
+      scope,
       state,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
@@ -160,5 +170,5 @@ export async function runOauthLogin(): Promise<void> {
 }
 
 if (isEntrypoint(import.meta.url)) {
-  void runOauthLogin();
+  void runOauthLogin(loginScope(process.argv.slice(2)));
 }

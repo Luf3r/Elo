@@ -70,6 +70,9 @@ const commitmentSchema = z
     assignedUserId: crmIdSchema.optional(),
     sources,
   })
+  .describe(
+    'A dated follow-up: exactly one of dueAt or relativeDue is required. Record a commitment without a date as an ambiguity instead.',
+  )
   .refine(
     (v) => (v.dueAt !== undefined) !== (v.relativeDue !== undefined),
     'Provide one explicit due date or relative date.',
