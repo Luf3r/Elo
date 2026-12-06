@@ -26,6 +26,9 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+## [0.3.0] — 2026-12-06
+
+- **Dependências**: `jose` 6.2.17 → 6.2.19, `agents` 0.33.0 → 0.34.0 com `@modelcontextprotocol/inspector` 2.16.0 (grupo `mcp-stack`) e grupo de desenvolvimento (entre outros, `wrangler` 4.170.0, `@cloudflare/vitest-plugin` 1.10.2, `eslint` 10.16.0, `typescript-eslint` 8.74.0, `prettier` 3.10.2). TypeScript 7 e `@vitest/coverage-istanbul` 5 ficam de fora: dependem de `typescript-eslint` e do Vitest 5.
 - **Dependências**: `cross-spawn` (dependência transitiva de `@modelcontextprotocol/client`) sobe de 7.0.6 para 7.1.2 no `package-lock.json`, corrigindo os avisos críticos GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh e GHSA-w3gc-668g-rf8f que travavam o `npm audit --omit=dev` do CI. O Worker não executa processos; o pacote só é usado pelo transporte stdio do cliente MCP.
 - **Documentação de integrações**: `docs/integrations/agendor-chat.md` e `docs/integrations/agendor-crm.md` passam a apontar para a documentação oficial das APIs e a listar rotas documentadas que o servidor ainda não usa. O isolamento do token do Chat (papel `agent`, restrito às caixas da allowlist) foi verificado manualmente e registrado em `docs/integrations/agendor-chat.md`.
 - **Leitura limitada de corpo**: `limitedText` (OAuth), `fetchJson` (HTTP), o transporte do Chat e o download de anexos usam `readBoundedBody`, sem mudança de respostas.
