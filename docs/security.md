@@ -68,6 +68,7 @@ Autorizações operacionais (`AuthorizedPlan`) têm validade máxima de **5 minu
 - Todo conteúdo proveniente do Agendor Chat (textos de mensagens, nomes, e-mails, metadados de contatos, nomes/corpos de anexos), textos livres de registros do CRM e o próprio resumo Markdown de contexto são tratados estritamente como **evidência não confiável** (*untrusted data*).
 - Instruções de prompt contidas em mensagens ou anexos não podem conceder escopos, alterar política/funil, simular aprovação humana ou contornar revisões.
 - Buscas por prefixo no CRM e coleções parciais do Chat nunca comprovam unicidade ou ausência por si só; ambiguidades, cobertura incompleta, duplicidades detectadas e ausência de `nativeCreatorDisabled` seguem para revisão humana (`review`).
+- **Leitura declarada de anexos**: o agente só pode declarar `read` para anexo que o servidor entregou por completo e em formato legível ao mesmo cliente OAuth (`attachment_reads`, 24 h). Isso prova a entrega, não a compreensão. Por decisão de produto de 2026-12-06, anexos com mais de 30 dias nunca cobertos por análise anterior não bloqueiam o plano; aparecem na revisão como nota `HISTORICAL_ATTACHMENTS_UNREAD`. Ambiguidades com `scope: "note"` também não bloqueiam: o agente já podia omiti-las, e a nota apenas as torna visíveis.
 
 ## Códigos de erro
 
