@@ -1,4 +1,5 @@
 import type { AgentAnalysis, PendingReview } from './schemas/analysis';
+import { blocksCustomer } from './ambiguity';
 import { canonical } from '../shared/canonical';
 
 /** A reviewed analysis is a single request, not an account-wide identity rule.
@@ -11,7 +12,7 @@ export function applyReviewDecision(raw: AgentAnalysis, pending: PendingReview):
   if (decision.kind === 'selectCustomer') {
     analysis.customerSelection = decision.ref;
     analysis.ambiguities = analysis.ambiguities.filter(
-      (a) => a.clientKey || !/^(CUSTOMER|IDENTITY|HOMONYM)(_|$)/i.test(a.code),
+      (a) => !blocksCustomer(a) || !/^(CUSTOMER|IDENTITY|HOMONYM)(_|$)/i.test(a.code),
     );
   } else if (decision.kind === 'selectDemand') {
     const demand = analysis.demands.find((d) => d.clientKey === pending.clientKey);

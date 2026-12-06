@@ -89,7 +89,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'automation_submit_analysis',
     'submit',
     analysisInputSchema,
-    'Submit structured interpretation against the exact prepared work, lease, snapshot and context versions. Cite only returned source revisions. Persists analysis and a plan/diff; never writes CRM. Stale or absent sources require a new preparation; ambiguity requires review.',
+    'Submit structured interpretation against the exact prepared work, lease, snapshot and context versions. Cite only returned source revisions. Persists analysis and a plan/diff; never writes CRM. Stale or absent sources require a new preparation. Ambiguity scope: customer (default without clientKey) blocks every demand, demand (default with clientKey) blocks only that demand, note never blocks and is only shown to reviewers.',
     false,
     (s, i) => s.submit(i),
   );
