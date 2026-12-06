@@ -37,6 +37,8 @@ export interface ChatMessage {
   messageType?: string | number;
   attachments?: AttachmentMetadata[];
   direction?: 'incoming' | 'outgoing' | 'activity' | 'unknown';
+  /** The sender deleted the message in Chat (`content_attributes.deleted`). */
+  deleted?: boolean;
 }
 export interface AttachmentMetadata {
   id: number;

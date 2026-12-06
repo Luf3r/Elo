@@ -220,6 +220,7 @@ export function summarizeMessage(value: Message) {
     ...(senderName ? { senderName } : {}),
     ...(senderId ? { senderId } : {}),
     direction,
+    ...(record(value.content_attributes)?.deleted === true ? { deleted: true } : {}),
     ...(Array.isArray(value.attachments)
       ? {
           attachments: value.attachments.flatMap((a) =>

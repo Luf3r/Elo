@@ -117,6 +117,16 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
               },
             ]
           : []),
+        ...(attachments.optional.length
+          ? [
+              {
+                code: 'OPTIONAL_ATTACHMENTS_UNREAD',
+                description: `Imagens ou documentos recentes não lidos pelo agente (opcionais porque a conversa tem texto do cliente sobre eles ou foram enviados pela equipe): ${attachments.optional.slice(0, 100).join(', ')}.`,
+                scope: 'note' as const,
+                sources: [],
+              },
+            ]
+          : []),
       ]),
     ];
   }
