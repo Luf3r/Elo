@@ -11,6 +11,7 @@ export const allowedAttachmentOrigins: readonly string[] = Object.freeze([
   'https://agendor-chat-sa-production.s3.sa-east-1.amazonaws.com',
 ]);
 const MAX_BYTES = 20 * 1_048_576;
+const MAX_TRANSCRIPTION_BYTES = 32_768;
 const PART_BYTES = 192 * 1024;
 const MIMES = new Set([
   'application/pdf',
@@ -166,4 +167,56 @@ export async function downloadAttachment(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function field(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/** First read of an audio attachment that sits on a known message: the only case where Agendor Chat's
+ * own transcription may stand in for the file. Binary continuations always stay on the download. */
+export function transcriptionMessageId(input: AttachmentInput, raw: Record<string, unknown>): number | undefined {
+  if ((input.offset ?? 0) !== 0 || input.expectedSha256 !== undefined || raw.file_type !== 'audio') return undefined;
+  const id = raw.message_id;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 1 ? id : undefined;
+}
+
+/** Agendor Chat transcribes audio messages itself and stores the result on the message, in
+ * `content_attributes.transcription` (observed on production messages in 2026-12). The text is used only
+ * when that message carries this attachment as its single audio, the transcription is `completed` and not
+ * truncated, and the text is non-empty and bounded. The text stays untrusted evidence. */
+export async function upstreamTranscription(
+  input: AttachmentInput,
+  message: Record<string, unknown> | undefined,
+): Promise<AttachmentResult | undefined> {
+  if (!message) return undefined;
+  if (message.conversation_id !== undefined && message.conversation_id !== input.conversationId) return undefined;
+  const audio = (Array.isArray(message.attachments) ? message.attachments : [])
+    .map(field)
+    .filter((a) => a?.file_type === 'audio');
+  if (audio.length !== 1 || audio[0]!.id !== input.attachmentId) return undefined;
+  const transcription = field(field(message.content_attributes)?.transcription);
+  if (transcription?.status !== 'completed' || transcription.truncated !== false) return undefined;
+  if (typeof transcription.text !== 'string' || transcription.text.trim() === '') return undefined;
+  const text = transcription.text.trim();
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.byteLength > MAX_TRANSCRIPTION_BYTES) return undefined;
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return {
+    conversationId: input.conversationId,
+    attachmentId: input.attachmentId,
+    status: 'available',
+    pending: false,
+    mimeType: 'audio/unknown',
+    representation: 'upstream_transcription',
+    totalBytes: bytes.byteLength,
+    offset: 0,
+    nextOffset: null,
+    sha256,
+    contentComplete: true,
+    text,
+  };
 }

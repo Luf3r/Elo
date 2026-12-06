@@ -5,6 +5,7 @@ import { recordAttachmentDelivery } from '../src/automation/attachment-delivery'
 import { createAutomationService } from '../src/automation/service';
 import { budgetMock, testEnv } from './helpers';
 import type { PrepareInput } from '../src/automation/types';
+import type { AttachmentResult } from '../src/shared/contracts/chat';
 import { buildActor, buildAnalysis, buildCoverage, buildPageInfo } from './fixtures/builders';
 
 afterEach(() => {
@@ -84,7 +85,7 @@ async function fixture() {
         ...(attachments ? { attachments } : {}),
       },
     });
-  const deliver = (mimeType: string) =>
+  const deliver = (mimeType: string, content: Partial<AttachmentResult> = { data: 'AA==' }) =>
     recordAttachmentDelivery(
       runtime,
       { ...owner, scopes: ['chat:read'] },
@@ -96,7 +97,7 @@ async function fixture() {
         mimeType,
         contentComplete: true,
         sha256: 'a'.repeat(64),
-        data: 'AA==',
+        ...content,
       },
     );
   return { prepare, submit, deliver };
@@ -114,6 +115,19 @@ it('accepts a read declaration for an image the server delivered in full to the 
   const f = await fixture();
   expect(await f.deliver('application/pdf')).toBe(false);
   expect(await f.deliver('image/jpeg')).toBe(true);
+  const work = await f.prepare(101);
+  const plan = await f.submit(work, [{ attachmentId: 301, outcome: 'read' }]);
+  expect(plan.reviewReasons ?? []).not.toContain('SNAPSHOT_COVERAGE_INCOMPLETE');
+  expect(plan.reviewReasons ?? []).not.toContain('ATTACHMENT_READ_UNVERIFIED');
+});
+
+it('accepts a read declaration for audio delivered as its Agendor Chat transcription', async () => {
+  const f = await fixture();
+  expect(await f.deliver('audio/ogg')).toBe(false);
+  expect(await f.deliver('audio/ogg', { text: 'Synthetic audio text.' })).toBe(false);
+  expect(
+    await f.deliver('audio/ogg', { representation: 'upstream_transcription', text: 'Synthetic audio text.' }),
+  ).toBe(true);
   const work = await f.prepare(101);
   const plan = await f.submit(work, [{ attachmentId: 301, outcome: 'read' }]);
   expect(plan.reviewReasons ?? []).not.toContain('SNAPSHOT_COVERAGE_INCOMPLETE');

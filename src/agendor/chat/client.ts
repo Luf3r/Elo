@@ -29,7 +29,7 @@ import {
   record,
 } from './schemas';
 
-import { downloadAttachment } from './attachments';
+import { downloadAttachment, transcriptionMessageId, upstreamTranscription } from './attachments';
 import type { AttachmentInput, AttachmentResult, MessagePage, Coverage, AttachmentPage } from './types';
 export { createConversationReader } from './contacts';
 
@@ -322,6 +322,19 @@ export function createAgendorChatClient(
         };
       if (attachment.conversation_id !== undefined && attachment.conversation_id !== parsed.conversationId)
         return { ...parsed, status: 'unavailable', pending: true, reason: 'attachment_identity_mismatch' };
+      const messageId = transcriptionMessageId(parsed, attachment);
+      if (messageId !== undefined) {
+        // `after` is exclusive and ascending, so the attachment's own message comes first.
+        const page = parse(
+          messagesEnvelopeSchema,
+          await get(`/accounts/${account}/conversations/${parsed.conversationId}/messages?after=${messageId - 1}`),
+        );
+        const transcription = await upstreamTranscription(
+          parsed,
+          page.payload.find((message) => message.id === messageId),
+        );
+        if (transcription) return transcription;
+      }
       return downloadAttachment(parsed, attachment.data_url, {
         request: async (request) => {
           await reserve(true, request.signal);

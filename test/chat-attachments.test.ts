@@ -195,4 +195,116 @@ describe('authorized Chat attachments', () => {
     const outcome = await Promise.race([result, Promise.resolve('still_pending')]);
     expect(outcome).toMatchObject({ code: 'UPSTREAM_TIMEOUT' });
   });
+  describe('audio with an Agendor Chat transcription', () => {
+    const transcribed = {
+      status: 'completed',
+      text: '  Synthetic quote request.  ',
+      language: 'pt',
+      duration_seconds: 4.2,
+      truncated: false,
+    };
+    function audioClient(
+      message: Record<string, unknown> | null,
+      attachment: Record<string, unknown> = { file_type: 'audio', message_id: 900 },
+    ) {
+      let downloads = 0;
+      const routes: string[] = [];
+      const client = createAgendorChatClient(env, {
+        budgetGate: allowBudget,
+        request: async (request) => {
+          const url = new URL(request.url);
+          if (url.pathname.endsWith('/attachments'))
+            return Response.json({
+              payload: [{ id: 400, data_url: 'https://chat.agendor.com.br/files/audio', ...attachment }],
+            });
+          if (url.pathname.endsWith('/messages')) {
+            routes.push(url.pathname + url.search);
+            return Response.json({ payload: message ? [message] : [] });
+          }
+          downloads++;
+          return new Response(new Uint8Array(8), { headers: { 'content-type': 'audio/ogg' } });
+        },
+      });
+      return { client, count: () => downloads, routes };
+    }
+    const audioMessage = (overrides: Record<string, unknown> = {}) => ({
+      id: 900,
+      conversation_id: 200,
+      message_type: 0,
+      attachments: [{ id: 400, message_id: 900, file_type: 'audio' }],
+      content_attributes: { transcription: transcribed },
+      ...overrides,
+    });
+    it('returns the message transcription as complete text without downloading the audio', async () => {
+      const { client, count, routes } = audioClient(audioMessage());
+      const result = await client.readAttachment({ conversationId: 200, attachmentId: 400 });
+      expect(result).toMatchObject({
+        status: 'available',
+        pending: false,
+        mimeType: 'audio/unknown',
+        representation: 'upstream_transcription',
+        text: 'Synthetic quote request.',
+        contentComplete: true,
+        offset: 0,
+        nextOffset: null,
+        totalBytes: 24,
+      });
+      expect(result.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(result.data).toBeUndefined();
+      expect(routes).toEqual(['/api/v1/accounts/100/conversations/200/messages?after=899']);
+      expect(count()).toBe(0);
+    });
+    it.each([
+      ['a missing message', null],
+      [
+        'a pending transcription',
+        audioMessage({ content_attributes: { transcription: { ...transcribed, status: 'pending' } } }),
+      ],
+      [
+        'a truncated transcription',
+        audioMessage({ content_attributes: { transcription: { ...transcribed, truncated: true } } }),
+      ],
+      [
+        'an empty transcription',
+        audioMessage({ content_attributes: { transcription: { ...transcribed, text: '  ' } } }),
+      ],
+      [
+        'an oversized transcription',
+        audioMessage({ content_attributes: { transcription: { ...transcribed, text: 'x'.repeat(32_769) } } }),
+      ],
+      ['no transcription', audioMessage({ content_attributes: {} })],
+      ['a message from another conversation', audioMessage({ conversation_id: 201 })],
+      [
+        'a message with two audio attachments',
+        audioMessage({
+          attachments: [
+            { id: 400, file_type: 'audio' },
+            { id: 401, file_type: 'audio' },
+          ],
+        }),
+      ],
+      ['a message whose audio is another attachment', audioMessage({ attachments: [{ id: 401, file_type: 'audio' }] })],
+    ])('falls back to the file download for %s', async (_label, message) => {
+      const { client, count } = audioClient(message);
+      const result = await client.readAttachment({ conversationId: 200, attachmentId: 400 });
+      expect(result.representation).toBeUndefined();
+      expect(count()).toBe(1);
+    });
+    it('never looks up a transcription for non-audio files or binary continuations', async () => {
+      const file = audioClient(audioMessage(), { file_type: 'file', message_id: 900 });
+      expect(
+        (await file.client.readAttachment({ conversationId: 200, attachmentId: 400 })).representation,
+      ).toBeUndefined();
+      const continuation = audioClient(audioMessage());
+      const result = await continuation.client.readAttachment({
+        conversationId: 200,
+        attachmentId: 400,
+        offset: 0,
+        expectedSha256: 'a'.repeat(64),
+      });
+      expect(result.representation).toBeUndefined();
+      expect([...file.routes, ...continuation.routes]).toEqual([]);
+      expect(file.count() + continuation.count()).toBe(2);
+    });
+  });
 });
