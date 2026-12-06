@@ -55,6 +55,25 @@ describe('pure CRM planner', () => {
     expect(syncPlanSchema.safeParse(plan).success).toBe(true);
   });
 
+  it('routes a team-started contract renewal to the renewal funnel', () => {
+    const analysis = plannerAnalysis();
+    analysis.demands[0]!.approach.value = 'renewal';
+    const work = plannerWork();
+    work.snapshot.catalog.funnels.push({ id: 30, name: 'Renovação' });
+    work.snapshot.catalog.stages.push({ id: 301, sequence: 1, funnelId: 30, name: 'Entrar em contato' });
+    const policy = structuredClone(plannerPolicy);
+    policy.funnelMapping.renewal = 30;
+    policy.stageMapping.push({ funnelId: 30, stage: 'new_request', stageId: 301 });
+
+    const plan = buildSyncPlan(analysis, work, plannerResolution, policy);
+    expect(plan.orderedCommands.find((c) => c.kind === 'change_stage')).toMatchObject({
+      patch: { funnel: 30, dealStage: 1 },
+    });
+    const unmapped = buildSyncPlan(analysis, work, plannerResolution, plannerPolicy);
+    expect(unmapped.orderedCommands).toEqual([]);
+    expect(unmapped.reviewReasons).toContain('FUNNEL_MAPPING_INVALID');
+  });
+
   it('keeps unknown approach for review without a default funnel', () => {
     const analysis = plannerAnalysis();
     analysis.demands[0]!.approach.value = 'unknown';

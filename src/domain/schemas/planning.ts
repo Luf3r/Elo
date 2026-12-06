@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { TENANT_ACCOUNT_KEY } from '../../app/config/tenant';
 import {
   changeStageSchema,
   createDealRecordSchema,
@@ -18,7 +17,7 @@ import {
   updateOrganizationInput,
   updatePersonInput,
 } from '../../shared/contracts/crm-updates';
-import { automationPolicySchema, capabilitySchema } from '../policy-types';
+import { approachKeySchema, automationPolicySchema, capabilitySchema } from '../policy-types';
 import { demandReferenceSchema, selectionSchema, stageActor, stageEvent } from './analysis';
 import {
   date,
@@ -254,7 +253,7 @@ export const stageEvidenceSchemaForDecision = z.strictObject({
   demandId: key,
   requested: stageKeySchema,
   sourceRefs: internalSources.min(1),
-  approach: z.enum(['client', TENANT_ACCOUNT_KEY, 'unknown'] as const),
+  approach: z.enum([...approachKeySchema.options, 'unknown']),
   explicitRequest: z.boolean(),
   funnelMapping: automationPolicySchema.shape.funnelMapping.optional(),
   mapping: automationPolicySchema.shape.stageMapping.optional(),

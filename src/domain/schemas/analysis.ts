@@ -9,7 +9,7 @@ import {
   customFieldMatchesCatalog,
   entityRefSchema,
 } from '../../shared/contracts/crm-mutations';
-import { automationPolicySchema, stageKeySchema } from '../policy-types';
+import { approachKeySchema, automationPolicySchema, stageKeySchema } from '../policy-types';
 import {
   internalSources,
   key,
@@ -33,7 +33,7 @@ export const selectionSchema = z.union([
   z.strictObject({ kind: z.literal('new'), entity: z.literal('organization'), record: createOrganizationSchema }),
   z.strictObject({ kind: z.literal('new'), entity: z.literal('person'), record: createPersonSchema }),
 ]);
-const approachSchema = z.strictObject({ value: z.enum(['client', TENANT_ACCOUNT_KEY, 'unknown'] as const), sources });
+const approachSchema = z.strictObject({ value: z.enum([...approachKeySchema.options, 'unknown']), sources });
 export const stageEvent = z.enum([
   'request',
   'preparation',
