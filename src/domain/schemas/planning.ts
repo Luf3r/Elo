@@ -17,7 +17,12 @@ import {
   updateOrganizationInput,
   updatePersonInput,
 } from '../../shared/contracts/crm-updates';
-import { approachKeySchema, automationPolicySchema, capabilitySchema } from '../policy-types';
+import {
+  approachKeySchema,
+  automationPolicySchema,
+  capabilitySchema,
+  nonCustomerCategorySchema,
+} from '../policy-types';
 import { demandReferenceSchema, selectionSchema, stageActor, stageEvent } from './analysis';
 import {
   date,
@@ -139,6 +144,15 @@ export const syncPlanSchema = z
     pendingFields: z.array(safeField).max(100).optional(),
     reviewReasons: z.array(key).max(100).optional(),
     state: z.enum(['ready', 'review', 'noop']),
+    /** Present when the analysis claimed a non-customer; only a noop plan closes the work. */
+    closure: z
+      .strictObject({
+        kind: z.literal('not_customer'),
+        category: nonCustomerCategorySchema,
+        description: z.string().min(1).max(500),
+        sourceRefs: internalSources,
+      })
+      .optional(),
   })
   .superRefine((plan, ctx) => {
     const previous = new Map<string, z.infer<typeof mutationCommandSchema>>();

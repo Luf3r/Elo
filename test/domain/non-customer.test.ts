@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { findIgnoredContact } from '../../src/domain/ignored-contacts';
+import { resolveCustomer } from '../../src/domain/identity';
+import { buildNonCustomerPlan } from '../../src/domain/planner';
 import { automationPolicySchema, updatePolicyInputSchema } from '../../src/domain/policy-types';
-import { buildPolicy } from '../fixtures/builders';
+import { agentAnalysisSchema, type AgentAnalysis } from '../../src/domain/schemas/analysis';
+import { buildCandidates, buildPolicy } from '../fixtures/builders';
+import { plannerPolicy, plannerWork, source } from '../fixtures/planner';
+
+const notCustomer = (overrides: Partial<AgentAnalysis> = {}): AgentAnalysis => ({
+  customerSelection: {
+    kind: 'notCustomer',
+    category: 'laboratory',
+    description: 'Partner laboratory sending internal sample results.',
+    sources: [source],
+  },
+  facts: [],
+  demands: [],
+  ambiguities: [],
+  ...overrides,
+});
 
 describe('ignored contacts policy', () => {
   it('keeps policies stored before the list valid', () => {
@@ -54,5 +71,79 @@ describe('ignored contacts policy', () => {
     expect(findIgnoredContact(policy, { id: 8, phoneNumber: '11 99999-0000' })).toBeUndefined();
     expect(findIgnoredContact(policy, null)).toBeUndefined();
     expect(findIgnoredContact({}, { id: 7 })).toBeUndefined();
+  });
+});
+
+describe('not-customer analysis', () => {
+  it('requires a category, evidence and no demands or facts', () => {
+    expect(agentAnalysisSchema.safeParse(notCustomer()).success).toBe(true);
+    const base = notCustomer();
+    const withoutSources = { ...base, customerSelection: { ...base.customerSelection, sources: [] } };
+    expect(agentAnalysisSchema.safeParse(withoutSources).success).toBe(false);
+    const withFact = notCustomer({
+      facts: [{ entity: 'organization', field: 'name', value: 'Lab', certainty: 'confirmed', sources: [source] }],
+    });
+    expect(agentAnalysisSchema.safeParse(withFact).success).toBe(false);
+  });
+
+  it('closes complete work without commands and keeps the claim on the plan', () => {
+    const plan = buildNonCustomerPlan(notCustomer(), plannerWork(), plannerPolicy);
+    expect(plan).toMatchObject({
+      state: 'noop',
+      orderedCommands: [],
+      reviewReasons: [],
+      closure: { kind: 'not_customer', category: 'laboratory', sourceRefs: [source] },
+    });
+  });
+
+  it.each([
+    [
+      'a verified native CRM link',
+      () => {
+        const work = plannerWork();
+        work.snapshot.candidates.crmContactLink = { status: 'verified', chatContactId: 2, crmPersonId: 5 };
+        return work;
+      },
+      'NOT_CUSTOMER_CONFLICTS_WITH_CRM',
+    ],
+    ['published customer context', () => ({ ...plannerWork(), contextVersion: 1 }), 'NOT_CUSTOMER_CONFLICTS_WITH_CRM'],
+    [
+      'incomplete coverage',
+      () => ({ ...plannerWork(), coverage: { complete: false, missingReasons: ['history_partial'], pagesRead: 1 } }),
+      'SNAPSHOT_COVERAGE_INCOMPLETE',
+    ],
+  ])('keeps the work in review with %s', (_label, work, reason) => {
+    const plan = buildNonCustomerPlan(notCustomer(), work(), plannerPolicy);
+    expect(plan.state).toBe('review');
+    expect(plan.orderedCommands).toEqual([]);
+    expect(plan.reviewReasons).toContain(reason);
+  });
+
+  it('keeps the work in review on blocking ambiguity, unknown evidence or disabled policy', () => {
+    const ambiguity = { code: 'MAYBE_CUSTOMER', description: 'Asked for a quote.', sources: [source] };
+    expect(
+      buildNonCustomerPlan(notCustomer({ ambiguities: [ambiguity] }), plannerWork(), plannerPolicy).reviewReasons,
+    ).toContain('NOT_CUSTOMER_AMBIGUOUS');
+    expect(
+      buildNonCustomerPlan(
+        notCustomer({ ambiguities: [{ ...ambiguity, scope: 'note' }] }),
+        plannerWork(),
+        plannerPolicy,
+      ).state,
+    ).toBe('noop');
+    const stale = notCustomer();
+    if (stale.customerSelection.kind === 'notCustomer')
+      stale.customerSelection.sources = [{ ...source, revision: 'stale' }];
+    expect(buildNonCustomerPlan(stale, plannerWork(), plannerPolicy).reviewReasons).toContain(
+      'ANALYSIS_EVIDENCE_INVALID',
+    );
+    expect(
+      buildNonCustomerPlan(notCustomer(), plannerWork(), { ...plannerPolicy, mode: 'disabled' }).reviewReasons,
+    ).toContain('AUTOMATION_DISABLED');
+  });
+
+  it('never resolves a CRM identity from a non-customer selection', () => {
+    const resolution = resolveCustomer(notCustomer(), buildCandidates([]), plannerWork().snapshot.catalog);
+    expect(resolution).toMatchObject({ kind: 'review', reviewReasons: ['NOT_CUSTOMER_SELECTION'] });
   });
 });

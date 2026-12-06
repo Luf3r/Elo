@@ -2,15 +2,15 @@ import { parseInput } from '../../agendor/crm/schemas';
 import { authorizeSubmission, requireAutomationOperation } from '../../domain/authorization';
 import { ambiguityScope } from '../../domain/ambiguity';
 import { resolveAttachmentCoverage } from '../../domain/attachments';
-import { buildSyncPlan } from '../../domain/planner';
+import { buildNonCustomerPlan, buildSyncPlan } from '../../domain/planner';
 import { readJson } from '../../shared/json';
 import { createAgendorChatClient } from '../clients';
 import { verifyPendingActivity } from '../discovery';
 import { payloadDigest } from '../operations';
 import { analysisInputSchema, createAnalysisInputSchema } from '../schemas';
 import { servicePlanEnvelopeSchema } from '../service-state';
-import type { ReviewAmbiguity } from '../service-state';
-import type { AgentAnalysis, SourceRef } from '../types';
+import type { ReviewAmbiguity, WorkflowState } from '../service-state';
+import type { AgentAnalysis, AutomationPolicy, SourceRef } from '../types';
 import {
   createReview,
   loadPendingActivity,
@@ -89,6 +89,8 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
     covered: new Set(attachmentEvidence.covered),
     now: Date.now(),
   });
+  if (input.analysis.customerSelection.kind === 'notCustomer')
+    return closeNonCustomer(ctx, state, input.analysis, attachments, policy);
   const resolution = await ctx.repository.resolveWork(input.analysis, state.candidates, state.catalog, state.basis);
   const plan = buildSyncPlan(input.analysis, attachments.work, resolution, policy);
   if (attachments.reviewReasons.length)
@@ -132,6 +134,49 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
     },
     state.basis,
   );
+  if (state.discoveryId) state.discoveryPlanId = plan.planId;
+  await persistWorkflow(ctx.repository, state);
+  return plan;
+}
+
+/** Close work the agent classified as not a customer: no identity reservation, no
+ * customer context and no commands. Any doubt keeps it in review with the claim visible. */
+async function closeNonCustomer(
+  ctx: WorkflowContext,
+  state: WorkflowState,
+  analysis: AgentAnalysis,
+  attachments: ReturnType<typeof resolveAttachmentCoverage>,
+  policy: AutomationPolicy,
+) {
+  if (!state.basis || analysis.customerSelection.kind !== 'notCustomer') return unavailable();
+  const selection = analysis.customerSelection;
+  const plan = buildNonCustomerPlan(analysis, attachments.work, policy);
+  if (attachments.reviewReasons.length)
+    plan.reviewReasons = [...new Set([...(plan.reviewReasons ?? []), ...attachments.reviewReasons])];
+  if (plan.reviewReasons?.length) {
+    plan.state = 'review';
+    plan.reviewIds = [
+      await createReview(ctx, state, plan.reviewReasons, [
+        {
+          code: 'NOT_CUSTOMER_CLAIM',
+          description: `Agente classificou a conversa como não cliente (${selection.category}): ${selection.description}`,
+          scope: 'note',
+          sources: selection.sources.map((s) => ({ kind: s.kind, id: s.id })),
+        },
+        ...reviewAmbiguities(analysis, attachments),
+      ]),
+    ];
+  }
+  state.analysis = analysis;
+  await ctx.repository.savePlan(plan, state.basis);
+  if (attachments.read.length) await ctx.repository.markAttachmentsCovered(state.customerId, attachments.read);
+  if (plan.state === 'noop')
+    await ctx.repository.recordNonCustomerClosure(
+      state.lease.workId,
+      state.lease.owner,
+      selection.category,
+      policy.version,
+    );
   if (state.discoveryId) state.discoveryPlanId = plan.planId;
   await persistWorkflow(ctx.repository, state);
   return plan;

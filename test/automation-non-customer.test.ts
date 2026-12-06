@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as clients from '../src/automation/clients';
 import { createAutomationService } from '../src/automation/service';
-import type { PrepareInput } from '../src/automation/types';
+import type { AgentAnalysis, PrepareInput, PreparedWork } from '../src/automation/types';
 import { budgetMock, testEnv } from './helpers';
 import { buildActor, buildCoverage, buildPageInfo } from './fixtures/builders';
 
@@ -64,9 +64,28 @@ async function fixture(contact: { id: number; phoneNumber?: string } = { id: 2 }
     };
     return service.prepare(input);
   };
+  const submit = (work: PreparedWork, analysis: Partial<AgentAnalysis> = {}) =>
+    service.submit({
+      workId: work.workId,
+      leaseToken: work.leaseToken,
+      expectedSnapshotVersion: work.snapshotVersion,
+      expectedContextVersion: work.contextVersion,
+      analysis: {
+        customerSelection: {
+          kind: 'notCustomer',
+          category: 'laboratory',
+          description: 'Laboratório parceiro enviando laudo interno.',
+          sources: [work.snapshot.sourceRefs!.find((s) => s.kind === 'message')!],
+        },
+        facts: [],
+        demands: [],
+        ambiguities: [],
+        ...analysis,
+      } as AgentAnalysis,
+    });
   const actions = async () =>
     ((await service.getAudit({ limit: 100 })) as { entries: { action: string }[] }).entries.map((e) => e.action);
-  return { service, prepare, actions, listMessages };
+  return { service, prepare, submit, actions, listMessages };
 }
 
 it.each([
@@ -97,4 +116,39 @@ it('prepares normally when the contact is not on the list', async () => {
   });
   expect((await f.prepare()).state).toBe('ready');
   expect(f.listMessages).toHaveBeenCalled();
+});
+
+it('closes a non-customer analysis with a noop plan and an audit code', async () => {
+  const f = await fixture();
+  const prepared = await f.prepare();
+  if (prepared.state !== 'ready') throw Error('fixture preparation failed');
+  const plan = await f.submit(prepared.work);
+  expect(plan).toMatchObject({
+    state: 'noop',
+    orderedCommands: [],
+    reviewIds: [],
+    closure: { kind: 'not_customer', category: 'laboratory' },
+  });
+  expect(await f.actions()).toContain('work_closed_not_customer_laboratory');
+});
+
+it('keeps a doubtful non-customer claim in review with the claim visible to the reviewer', async () => {
+  const f = await fixture();
+  const prepared = await f.prepare();
+  if (prepared.state !== 'ready') throw Error('fixture preparation failed');
+  const source = prepared.work.snapshot.sourceRefs!.find(
+    (s): s is typeof s & { kind: 'message' } => s.kind === 'message',
+  )!;
+  const plan = await f.submit(prepared.work, {
+    ambiguities: [{ code: 'MAYBE_QUOTE', description: 'Pode ser pedido de orçamento.', sources: [source] }],
+  });
+  expect(plan).toMatchObject({ state: 'review', orderedCommands: [] });
+  expect(plan.reviewReasons).toContain('NOT_CUSTOMER_AMBIGUOUS');
+  const { reviews } = (await f.service.listReviews({})) as {
+    reviews: { ambiguities?: { code: string; scope: string }[] }[];
+  };
+  expect(reviews[0]?.ambiguities).toEqual(
+    expect.arrayContaining([expect.objectContaining({ code: 'NOT_CUSTOMER_CLAIM', scope: 'note' })]),
+  );
+  expect(await f.actions()).not.toContain('work_closed_not_customer_laboratory');
 });
