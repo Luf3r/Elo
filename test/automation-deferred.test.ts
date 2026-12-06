@@ -40,6 +40,9 @@ it('reports and bounds repeated budget deferrals without durable progress', asyn
     progress: expect.objectContaining({ stage: expect.any(String) as string }) as Record<string, unknown>,
   });
   if (result.state !== 'deferred') throw Error('Expected deferred');
+  // Agents may lack a reliable clock: the relative wait must match the absolute server retryAt.
+  expect(result.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+  expect(Math.abs(Date.parse(result.retryAt) - Date.now() - result.retryAfterSeconds * 1000)).toBeLessThan(1500);
 
   const early = await service.prepare({
     requestId: input.requestId,

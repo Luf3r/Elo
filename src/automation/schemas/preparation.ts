@@ -49,6 +49,7 @@ export const prepareResultSchema = z.discriminatedUnion('state', [
     state: z.literal('deferred'),
     workId: key,
     retryAt: date,
+    retryAfterSeconds: z.number().int().min(1).max(86_400),
     leaseToken: key.optional(),
     continuation: key.optional(),
     reason: key,

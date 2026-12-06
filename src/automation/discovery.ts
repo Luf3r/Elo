@@ -95,6 +95,7 @@ export async function discoverPending(
         candidates: [],
         cursor: input.cursor,
         retryAt: new Date(Date.now() + 10_000).toISOString(),
+        retryAfterSeconds: 10,
       };
     throw error;
   }

@@ -68,7 +68,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'automation_prepare_sync',
     'prepare',
     prepareInputSchema,
-    'Prepare current Chat messages, customer Markdown, CRM candidates and catalog for agent analysis. Start with requestId,target,mode and optionally narrow inboxIds or set page limits; resume only with returned workId,leaseToken,continuation after retryAt. Incomplete history and unread attachments remain explicit. Preview never writes CRM.',
+    'Prepare current Chat messages, customer Markdown, CRM candidates and catalog for agent analysis. Start with requestId,target,mode and optionally narrow inboxIds or set page limits; resume only with returned workId,leaseToken,continuation after waiting retryAfterSeconds (retryAt is the same moment on the server clock). Incomplete history and unread attachments remain explicit. Preview never writes CRM.',
     false,
     async (s, input) => {
       const result = await s.prepare(prepareInputSchema.parse(input));

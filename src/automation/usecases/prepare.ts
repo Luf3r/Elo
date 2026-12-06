@@ -26,6 +26,7 @@ import {
   preparationProgress,
   readConversationsStep,
   resolveCandidatesStep,
+  secondsUntil,
 } from './prepare-steps';
 import { finalizePreparedSnapshot, readCatalogAndHydrateStep } from './prepare-hydration';
 
@@ -97,6 +98,7 @@ export async function prepareWork(
       state: 'deferred',
       workId: state.lease.workId,
       retryAt: priorDeferral.nextRetryAt,
+      retryAfterSeconds: secondsUntil(priorDeferral.nextRetryAt),
       leaseToken: state.lease.leaseToken,
       continuation: state.continuation,
       reason: priorDeferral.reason,

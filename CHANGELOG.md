@@ -32,6 +32,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 - **Abordagem `renewal`**: a demanda pode declarar `approach.value = "renewal"` (renovação de contrato iniciada pela equipe), e a política ganha `funnelMapping.renewal`, permitindo levar renovações a um funil próprio em vez do funil de prospecção.
 - **`oauth:login -- --automation`**: nova opção que pede também `automation:read` e `automation:process` (sem escrita no CRM nem `automation:manage`). Sem ela, a sessão local não chamava nenhuma ferramenta `automation_*`, e o `verify:automation --read` documentado falhava na primeira chamada.
 - **Compromissos com prazo**: o JSON Schema publicado de `automation_submit_analysis` passa a dizer que cada compromisso exige exatamente um entre `dueAt` e `relativeDue`; antes o modelo só descobria a regra pelo erro de validação.
+- **`retryAfterSeconds` nas respostas `deferred`**: `automation_prepare_sync` e `automation_discover_pending` passam a devolver, junto de `retryAt`, a espera relativa em segundos. Modelos não têm relógio confiável e clientes com relógio adiantado retomavam cedo demais; nesse caso o servidor devolvia o mesmo adiamento sem custo, mas o cliente via repetições "sem avanço".
 
 ## [0.3.0] — 2026-12-06
 
