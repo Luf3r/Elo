@@ -9,7 +9,8 @@ import { verifyPendingActivity } from '../discovery';
 import { payloadDigest } from '../operations';
 import { analysisInputSchema, createAnalysisInputSchema } from '../schemas';
 import { servicePlanEnvelopeSchema } from '../service-state';
-import type { SourceRef } from '../types';
+import type { ReviewAmbiguity } from '../service-state';
+import type { AgentAnalysis, SourceRef } from '../types';
 import {
   createReview,
   loadPendingActivity,
@@ -99,35 +100,12 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
     plan.state = 'review';
     plan.orderedCommands = [];
     plan.reviewIds = [
-      await createReview(ctx, state, plan.reviewReasons?.length ? plan.reviewReasons : ['ANALYSIS_REQUIRES_REVIEW'], [
-        ...input.analysis.ambiguities.map((a) => ({
-          code: a.code,
-          description: a.description,
-          scope: ambiguityScope(a),
-          ...(a.clientKey ? { clientKey: a.clientKey } : {}),
-          sources: a.sources.map((s) => ({ kind: s.kind, id: s.id })),
-        })),
-        ...(attachments.historical.length
-          ? [
-              {
-                code: 'HISTORICAL_ATTACHMENTS_UNREAD',
-                description: `Anexos com mais de 30 dias não lidos pelo agente: ${attachments.historical.slice(0, 100).join(', ')}.`,
-                scope: 'note' as const,
-                sources: [],
-              },
-            ]
-          : []),
-        ...(attachments.optional.length
-          ? [
-              {
-                code: 'OPTIONAL_ATTACHMENTS_UNREAD',
-                description: `Imagens ou documentos recentes não lidos pelo agente (opcionais porque a conversa tem texto do cliente sobre eles ou foram enviados pela equipe): ${attachments.optional.slice(0, 100).join(', ')}.`,
-                scope: 'note' as const,
-                sources: [],
-              },
-            ]
-          : []),
-      ]),
+      await createReview(
+        ctx,
+        state,
+        plan.reviewReasons?.length ? plan.reviewReasons : ['ANALYSIS_REQUIRES_REVIEW'],
+        reviewAmbiguities(input.analysis, attachments),
+      ),
     ];
   }
   state.analysis = input.analysis;
@@ -157,4 +135,40 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
   if (state.discoveryId) state.discoveryPlanId = plan.planId;
   await persistWorkflow(ctx.repository, state);
   return plan;
+}
+
+/** Agent-declared ambiguities and attachment notes shown to the reviewer as untrusted evidence. */
+function reviewAmbiguities(
+  analysis: AgentAnalysis,
+  attachments: ReturnType<typeof resolveAttachmentCoverage>,
+): ReviewAmbiguity[] {
+  return [
+    ...analysis.ambiguities.map((a) => ({
+      code: a.code,
+      description: a.description,
+      scope: ambiguityScope(a),
+      ...(a.clientKey ? { clientKey: a.clientKey } : {}),
+      sources: a.sources.map((s) => ({ kind: s.kind, id: s.id })),
+    })),
+    ...(attachments.historical.length
+      ? [
+          {
+            code: 'HISTORICAL_ATTACHMENTS_UNREAD',
+            description: `Anexos com mais de 30 dias não lidos pelo agente: ${attachments.historical.slice(0, 100).join(', ')}.`,
+            scope: 'note' as const,
+            sources: [],
+          },
+        ]
+      : []),
+    ...(attachments.optional.length
+      ? [
+          {
+            code: 'OPTIONAL_ATTACHMENTS_UNREAD',
+            description: `Imagens ou documentos recentes não lidos pelo agente (opcionais porque a conversa tem texto do cliente sobre eles ou foram enviados pela equipe): ${attachments.optional.slice(0, 100).join(', ')}.`,
+            scope: 'note' as const,
+            sources: [],
+          },
+        ]
+      : []),
+  ];
 }
