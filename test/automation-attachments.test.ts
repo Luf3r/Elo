@@ -14,7 +14,7 @@ afterEach(() => {
 
 const owner = { userId: 'attachment-owner', clientId: 'attachment-client' };
 
-async function fixture() {
+async function fixture(fileType?: string) {
   const runtime = testEnv({ AGENDOR_CHAT_TOKEN: 'synthetic', AGENDOR_CHAT_ACCOUNT_ID: '123' });
   budgetMock(runtime).mockResolvedValue({ allowed: true, reservationId: 'test' });
   const actor = buildActor({
@@ -36,11 +36,20 @@ async function fixture() {
     }),
     listMessages: async (id) => ({
       conversationId: id,
-      messages: [{ id: 201, conversationId: id, createdAt: sentAt, direction: 'incoming', senderType: 'contact' }],
+      messages: [
+        {
+          id: 201,
+          conversationId: id,
+          createdAt: sentAt,
+          direction: 'incoming',
+          senderType: 'contact',
+          content: 'Segue a foto do ponto de coleta',
+        },
+      ],
       coverage: complete,
     }),
     listAttachments: async () => ({
-      attachments: [{ id: 301, messageId: 201, mimeType: 'image/jpeg' }],
+      attachments: [{ id: 301, messageId: 201, mimeType: 'image/jpeg', ...(fileType ? { fileType } : {}) }],
       coverage: complete,
     }),
   });
@@ -100,7 +109,7 @@ async function fixture() {
         ...content,
       },
     );
-  return { prepare, submit, deliver };
+  return { prepare, submit, deliver, service };
 }
 
 it('keeps a recent unread attachment blocking and rejects an unproven read claim', async () => {
@@ -132,6 +141,16 @@ it('accepts a read declaration for audio delivered as its Agendor Chat transcrip
   const plan = await f.submit(work, [{ attachmentId: 301, outcome: 'read' }]);
   expect(plan.reviewReasons ?? []).not.toContain('SNAPSHOT_COVERAGE_INCOMPLETE');
   expect(plan.reviewReasons ?? []).not.toContain('ATTACHMENT_READ_UNVERIFIED');
+});
+
+it('lets an unread optional image through coverage and keeps it as a reviewer note', async () => {
+  const f = await fixture('image');
+  const work = await f.prepare(101);
+  const plan = await f.submit(work);
+  expect(plan.reviewReasons ?? []).not.toContain('SNAPSHOT_COVERAGE_INCOMPLETE');
+  expect(plan.reviewReasons ?? []).not.toContain('ATTACHMENT_UNREADABLE');
+  expect(plan.state).toBe('review');
+  expect(JSON.stringify(await f.service.listReviews({}))).toContain('OPTIONAL_ATTACHMENTS_UNREAD');
 });
 
 it('rejects a declaration for an attachment absent from the prepared snapshot', async () => {

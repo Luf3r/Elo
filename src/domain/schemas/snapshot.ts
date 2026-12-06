@@ -102,6 +102,7 @@ export const conversationSnapshotSchema: z.ZodType<ConversationSnapshot> = z.str
           .max(1000)
           .optional(),
         direction: z.enum(['incoming', 'outgoing', 'activity', 'unknown']).optional(),
+        deleted: z.boolean().optional(),
       }),
     )
     .max(10000),

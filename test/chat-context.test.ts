@@ -157,6 +157,16 @@ describe('bounded Chat context', () => {
     const client = clientFor(() => ({ payload: [{ id: 2, message_type: 'unexpected', sender: {} }] }));
     expect((await client.listMessages(200)).messages[0]?.direction).toBe('unknown');
   });
+  it('marks only messages Chat flags as deleted', async () => {
+    const client = clientFor(() => ({
+      payload: [
+        { id: 2, message_type: 0, content_attributes: { deleted: true } },
+        { id: 3, message_type: 0, content_attributes: { deleted: 'true' } },
+        { id: 4, message_type: 0, content_attributes: {} },
+      ],
+    }));
+    expect((await client.listMessages(200)).messages.map((m) => m.deleted)).toEqual([true, undefined, undefined]);
+  });
   it('maps the numeric wire message type to direction and rejects inconsistent conversation identity', async () => {
     const client = clientFor(() => ({
       payload: [0, 1, 2, 3, 4, '1', null].map((messageType, index) => ({ id: index + 2, message_type: messageType })),
