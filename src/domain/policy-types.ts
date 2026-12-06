@@ -11,6 +11,8 @@ export const capabilitySchema = z.enum([
   'automation:process',
   'automation:manage',
 ]);
+/** Who started the demand; `renewal` is a tenant-initiated contract renewal with its own funnel. */
+export const approachKeySchema = z.enum(['client', TENANT_ACCOUNT_KEY, 'renewal'] as const);
 export const stageKeySchema = z.enum(['new_request', 'preparing_proposal', 'internal_approval', 'proposal_sent']);
 const version = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const automationPolicySchema = z.strictObject({
@@ -18,7 +20,11 @@ export const automationPolicySchema = z.strictObject({
   mode: z.enum(['disabled', 'preview', 'apply']),
   allowedInboxIds: z.array(crmIdSchema).max(100),
   capabilities: z.array(capabilitySchema).max(8),
-  funnelMapping: z.strictObject({ client: crmIdSchema.optional(), [TENANT_ACCOUNT_KEY]: crmIdSchema.optional() }),
+  funnelMapping: z.strictObject({
+    client: crmIdSchema.optional(),
+    [TENANT_ACCOUNT_KEY]: crmIdSchema.optional(),
+    renewal: crmIdSchema.optional(),
+  }),
   stageMapping: z
     .array(z.strictObject({ funnelId: crmIdSchema, stage: stageKeySchema, stageId: crmIdSchema }))
     .max(100),
