@@ -107,6 +107,8 @@ export type AttachmentResult = {
   totalBytes?: number;
   sha256?: string;
   contentComplete?: boolean;
+  /** Set when `text` is Agendor Chat's own transcription of an audio attachment rather than the file itself. */
+  representation?: 'upstream_transcription';
   text?: string;
   data?: string;
   resource?: { type: 'resource_link'; uri: string; name: string; mimeType?: string };

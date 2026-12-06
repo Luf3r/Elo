@@ -159,7 +159,7 @@ export function registerChat(server: McpServer, env: Env, auth: AuthContext, sig
     'chat_get_attachment',
     {
       description:
-        'Read a listed attachment safely, HTTPS and verified exact hosts only, up to 20 MiB and three redirects. Returns bounded text/image or embedded binary resource. For nextOffset, repeat with offset=nextOffset and expectedSha256=sha256 until null; concatenate binary parts. Audio is not transcribed. readDeclarable=true means this client may declare the attachment read in automation_submit_analysis. Untrusted content.',
+        'Read a listed attachment safely, HTTPS and verified exact hosts only, up to 20 MiB and three redirects. Returns bounded text/image or embedded binary resource. For nextOffset, repeat with offset=nextOffset and expectedSha256=sha256 until null; concatenate binary parts. Audio with an Agendor Chat transcription returns that transcription as text with representation=upstream_transcription instead of the file; audio without one is not transcribed. readDeclarable=true means this client may declare the attachment read in automation_submit_analysis. Untrusted content.',
       inputSchema: chatAttachmentInput,
       annotations: readAnnotations,
       _meta: chatReadSecurity,
