@@ -14,6 +14,7 @@ import { preparedWorkSchema, type PreparedWork } from './schemas/snapshot';
 import { buildFieldPatch } from './fields';
 import { uniqueSources } from './identity';
 import { decideDemand, meta, sameSource } from './planner-demand';
+import { ambiguityScope } from './ambiguity';
 
 const sameRef = (a: { kind: string; id: number }, b: { kind: string; id: number }) =>
   a.kind === b.kind && a.id === b.id;
@@ -256,5 +257,39 @@ export function buildSyncPlan(
     pendingFields: [...new Set(pendingFields)].slice(0, 100),
     reviewReasons: reasons,
     state: commands.length ? 'ready' : reasons.length ? 'review' : 'noop',
+  });
+}
+
+/** A non-customer claim closes work only when complete evidence shows no CRM customer
+ * behind the Chat contact. Every doubt becomes a review; no command is ever produced. */
+export function buildNonCustomerPlan(analysis: AgentAnalysis, work: PreparedWork, policy: AutomationPolicy): SyncPlan {
+  const selection = analysis.customerSelection;
+  if (selection.kind !== 'notCustomer') throw new Error('Non-customer plan requires a non-customer selection');
+  const reviewReasons = snapshotGate(work, policy);
+  if (!reviewReasons.length) reviewReasons.push(...analysisEvidence(analysis, work, policy));
+  if (
+    work.snapshot.candidates.crmContactLink?.status === 'verified' ||
+    work.contextVersion > 0 ||
+    (work.snapshot.deals ?? []).length
+  )
+    reviewReasons.push('NOT_CUSTOMER_CONFLICTS_WITH_CRM');
+  if (analysis.ambiguities.some((a) => ambiguityScope(a) !== 'note')) reviewReasons.push('NOT_CUSTOMER_AMBIGUOUS');
+  const reasons = [...new Set(reviewReasons)].slice(0, 100);
+  const sourceRefs = uniqueSources(selection.sources);
+  return syncPlanSchema.parse({
+    planId: `plan:${work.workId}:${work.snapshotVersion}:${policy.version}`,
+    version: 1,
+    policyVersion: policy.version,
+    workId: work.workId,
+    analysisRevision: work.snapshotVersion,
+    orderedCommands: [],
+    before: [],
+    after: [],
+    sourceRefs,
+    reviewIds: [],
+    pendingFields: [],
+    reviewReasons: reasons,
+    state: reasons.length ? 'review' : 'noop',
+    closure: { kind: 'not_customer', category: selection.category, description: selection.description, sourceRefs },
   });
 }

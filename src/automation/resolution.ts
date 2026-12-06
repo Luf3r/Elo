@@ -19,6 +19,7 @@ export function extractIdentityKeys(analysis: AgentAnalysis): string[] {
       if (fact.field === 'phone' && normalizedPhone(fact.value))
         identityValues.push('phone:' + normalizedPhone(fact.value));
     }
+  if (analysis.customerSelection.kind === 'notCustomer') return [...new Set(identityValues)].sort();
   if (analysis.customerSelection.kind !== 'new')
     identityValues.push(`${analysis.customerSelection.kind}:${analysis.customerSelection.id}`);
   else if (!identityValues.length)

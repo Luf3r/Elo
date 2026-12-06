@@ -22,6 +22,7 @@ import { takeBudget } from './budget';
 import type { AgentAnalysis, CustomerCandidates, CatalogSnapshot } from '../types';
 import type { WorkflowState, WorkflowReview, ListReviewsInput } from '../service-state';
 import type { AutomationPolicy } from '../types';
+import type { NonCustomerCategory } from '../../domain/policy-types';
 import { maintainAccount } from '../execution/maintenance';
 
 export interface AutomationDomainHooks {
@@ -93,6 +94,14 @@ export class AutomationAccount extends DurableObject<Env> {
   }
   async recordPreparationFailure(id: string, owner: WorkLease['owner'], code: import('../../shared/errors').ErrorCode) {
     return this.repository.recordAudit(`preparation_failed_${code}`, id, 0, owner);
+  }
+  async recordNonCustomerClosure(
+    id: string,
+    owner: WorkLease['owner'],
+    category: NonCustomerCategory,
+    version: number,
+  ) {
+    return this.repository.recordAudit(`work_closed_not_customer_${category}`, id, version, owner);
   }
   async recordReprocess(id: string, owner: WorkLease['owner']) {
     return this.repository.recordAudit('reprocess_requested', id, 1, owner);

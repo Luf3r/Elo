@@ -9,7 +9,7 @@ import {
   customFieldMatchesCatalog,
   entityRefSchema,
 } from '../../shared/contracts/crm-mutations';
-import { approachKeySchema, automationPolicySchema, stageKeySchema } from '../policy-types';
+import { approachKeySchema, automationPolicySchema, nonCustomerCategorySchema, stageKeySchema } from '../policy-types';
 import {
   internalSources,
   key,
@@ -33,6 +33,19 @@ export const selectionSchema = z.union([
   z.strictObject({ kind: z.literal('new'), entity: z.literal('organization'), record: createOrganizationSchema }),
   z.strictObject({ kind: z.literal('new'), entity: z.literal('person'), record: createPersonSchema }),
 ]);
+/** The counterparty is not a customer (staff, partner laboratory, vendor selling to the tenant).
+ * It proposes no CRM change; the server still checks it against CRM evidence. */
+export const notCustomerSelectionSchema = z
+  .strictObject({
+    kind: z.literal('notCustomer'),
+    category: nonCustomerCategorySchema,
+    description: z.string().min(1).max(500),
+    sources,
+  })
+  .describe(
+    'Use when the conversation is with tenant staff, a partner laboratory, a vendor selling to the tenant or another non-customer. Requires empty demands and facts.',
+  );
+export const analysisSelectionSchema = z.union([selectionSchema, notCustomerSelectionSchema]);
 const approachSchema = z.strictObject({ value: z.enum([...approachKeySchema.options, 'unknown']), sources });
 export const stageEvent = z.enum([
   'request',
@@ -114,13 +127,17 @@ export const attachmentReadSchema = z
   );
 export const agentAnalysisSchema = z
   .strictObject({
-    customerSelection: selectionSchema,
+    customerSelection: analysisSelectionSchema,
     facts: z.array(submittedFactSchema).max(500),
     demands: z.array(demandAnalysisSchema).max(100),
     ambiguities: z.array(ambiguitySchema).max(100),
     attachments: z.array(attachmentReadSchema).max(1000).optional(),
   })
   .refine((v) => new Set(v.demands.map((d) => d.clientKey)).size === v.demands.length, 'Duplicate demand clientKey.')
+  .refine(
+    (v) => v.customerSelection.kind !== 'notCustomer' || (!v.demands.length && !v.facts.length),
+    'A non-customer analysis carries no demands or facts.',
+  )
   .refine(
     (v) => new Set(v.attachments?.map((a) => a.attachmentId)).size === (v.attachments?.length ?? 0),
     'Duplicate attachment declaration.',
@@ -147,7 +164,7 @@ export function createAnalysisInputSchema(context: AnalysisValidationContext) {
     const reject = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
     const knownEntity = (kind: string, id: number) => context.candidates.some((c) => c.kind === kind && c.id === id);
     const selection = input.analysis.customerSelection;
-    if (selection.kind !== 'new' && !knownEntity(selection.kind, selection.id))
+    if (selection.kind !== 'new' && selection.kind !== 'notCustomer' && !knownEntity(selection.kind, selection.id))
       reject(['analysis', 'customerSelection'], 'Selection absent from snapshot.');
     if (
       selection.kind === 'new' &&
