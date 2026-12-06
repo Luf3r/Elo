@@ -44,7 +44,7 @@ Referência vigente dos scripts configurados em `package.json` e dos utilitário
 
 | Script (`npm run ...`) | Comando subjacente | Escopo / Rede | Pré-requisitos e uso |
 |---|---|---|---|
-| `oauth:login` | `node scripts/oauth-login.ts` | Remoto (Cloudflare Access + Worker) | Executa fluxo OAuth PKCE via callback local (`127.0.0.1`), grava URL em `.tooling/oauth-login-url.txt` e salva sessão em `.tooling/oauth-session.json` |
+| `oauth:login` | `node scripts/oauth-login.ts` | Remoto (Cloudflare Access + Worker) | Executa fluxo OAuth PKCE via callback local (`127.0.0.1`), grava URL em `.tooling/oauth-login-url.txt` e salva sessão em `.tooling/oauth-session.json`. Por padrão pede `crm:read chat:read offline_access`; com `-- --automation` pede também `automation:read automation:process`, necessários para `verify:automation --read` |
 | `oauth:stage-secret` | `node scripts/stage-oauth-secret.ts` | Remoto (Cloudflare) | Lê `ACCESS_CLIENT_SECRET` de `.dev.vars`/ambiente e envia via `stdin` para `wrangler versions secret bulk`, redigindo segredos da saída |
 
 ## Verificação remota e descoberta de contratos

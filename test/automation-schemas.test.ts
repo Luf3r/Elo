@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   analysisInputSchema,
   createAnalysisInputSchema,
@@ -379,5 +380,12 @@ describe('catalog-bound mutation regressions', () => {
     expect(schemas.updateTask.safeParse({ text: 'Synthetic new text' }).success).toBe(true);
     expect(schemas.updateTask.safeParse({ assigned_users: [999] }).success).toBe(false);
     expect(schemas.updateTask.safeParse({ assigned_users: [1, 999] }).success).toBe(false);
+  });
+});
+
+describe('agent-facing schema guidance', () => {
+  it('tells agents in the published JSON Schema that a commitment needs exactly one due date', () => {
+    const published = JSON.stringify(z.toJSONSchema(analysisInputSchema, { io: 'input' }));
+    expect(published).toContain('exactly one of dueAt or relativeDue is required');
   });
 });

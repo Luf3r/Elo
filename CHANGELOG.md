@@ -30,6 +30,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 - **Escopo das ambiguidades (contrato de `automation_submit_analysis`)**: cada ambiguidade aceita `scope` opcional. `customer` (padrão sem `clientKey`) mantém o bloqueio de identidade e de todas as demandas; `demand` (padrão com `clientKey`, que passa a ser obrigatório e precisa existir em `demands`) bloqueia só aquela demanda; `note` nunca bloqueia. Sem `scope`, o comportamento anterior é preservado. Antes, qualquer observação sem `clientKey`, como um contato de terceiro, impedia todas as demandas da conversa.
 - **Revisões mostram as ambiguidades**: revisões criadas por `automation_submit_analysis` passam a guardar `ambiguities` (código, descrição, escopo efetivo, `clientKey` e fontes sem revisão), expostas por `automation_list_reviews`. Antes, quem revisava via só os códigos de motivo.
 - **Abordagem `renewal`**: a demanda pode declarar `approach.value = "renewal"` (renovação de contrato iniciada pela equipe), e a política ganha `funnelMapping.renewal`, permitindo levar renovações a um funil próprio em vez do funil de prospecção.
+- **`oauth:login -- --automation`**: nova opção que pede também `automation:read` e `automation:process` (sem escrita no CRM nem `automation:manage`). Sem ela, a sessão local não chamava nenhuma ferramenta `automation_*`, e o `verify:automation --read` documentado falhava na primeira chamada.
+- **Compromissos com prazo**: o JSON Schema publicado de `automation_submit_analysis` passa a dizer que cada compromisso exige exatamente um entre `dueAt` e `relativeDue`; antes o modelo só descobria a regra pelo erro de validação.
 
 ## [0.3.0] — 2026-12-06
 

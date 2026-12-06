@@ -12,7 +12,7 @@ Regras vigentes para ensaios controlados de leitura e piloto de escrita com `ver
 
   Retorna estado `offline` com `remoteCalls: 0`, sem ler `.dev.vars` ou acessar rede.
 - **Leitura controlada (`--read`, modo `preview`)**:
-  Exige sessão OAuth local prévia (`npm run oauth:login`) e alvo explícito:
+  Exige sessão OAuth local prévia com escopos de automação em preview (`npm run oauth:login -- --automation`, que pede só `crm:read`, `chat:read`, `automation:read` e `automation:process`) e alvo explícito:
 
   ```bash
   npm run verify:automation -- --read --conversation <CONVERSATION_ID>
