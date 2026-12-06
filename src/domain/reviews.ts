@@ -9,6 +9,8 @@ export function applyReviewDecision(raw: AgentAnalysis, pending: PendingReview):
   if (canonical(raw) !== canonical(pending.analysis)) throw Error('REVIEW_ANALYSIS_CHANGED');
   const analysis = structuredClone(raw);
   const decision = pending.decision;
+  // Closing as not a customer is terminal in the review itself; it never replays an analysis.
+  if (decision.kind === 'markNotCustomer') throw Error('REVIEW_DECISION_TERMINAL');
   if (decision.kind === 'selectCustomer') {
     analysis.customerSelection = decision.ref;
     analysis.ambiguities = analysis.ambiguities.filter(
