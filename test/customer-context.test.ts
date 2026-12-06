@@ -547,7 +547,7 @@ describe('SQLite context projection and refresh', () => {
       // which migration 3 could recover the original customer association.
       await runInDurableObject(stub, (_instance, ctx) => {
         ctx.storage.sql.exec(
-          'DROP TABLE work_customers; DROP TABLE execution_commands; DROP TABLE execution_operations; DROP TABLE operation_delivery; DROP TABLE execution_tombstones; DROP TABLE operational_audit; DROP TABLE chat_hints; DROP TABLE pending_cursors; DROP TABLE pending_activity; DROP TABLE preparation_locks; DELETE FROM schema_migrations WHERE version >= 3',
+          'DROP TABLE work_customers; DROP TABLE execution_commands; DROP TABLE execution_operations; DROP TABLE operation_delivery; DROP TABLE execution_tombstones; DROP TABLE operational_audit; DROP TABLE chat_hints; DROP TABLE pending_cursors; DROP TABLE pending_activity; DROP TABLE preparation_locks; DROP TABLE attachment_reads; DROP TABLE attachment_coverage; DELETE FROM schema_migrations WHERE version >= 3',
         );
         ctx.storage.sql.exec(
           'INSERT INTO work VALUES (?, ?, ?, ?, ?, ?, ?)',

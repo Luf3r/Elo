@@ -30,6 +30,7 @@ Contrato vigente e limites do adaptador `src/agendor/chat/`.
 - Regras de transporte: HTTPS, porta padrão, máximo de **3 redirects**, apenas origens exatas permitidas (`chat.agendor.com.br` e `agendor-chat-sa-production.s3.sa-east-1.amazonaws.com`), bloqueio de redes privadas/link-local e remoção do token `AGENDOR_CHAT_TOKEN` antes de seguir redirect para o S3.
 - Limites de conteúdo: máximo de **20 MiB** por arquivo; entrega em partes de até **192 KiB** (`offset` / `nextOffset` + `expectedSha256` para detectar alteração concorrente). Cada parte respeita o teto global de saída MCP de **512 KiB**.
 - Formatos: texto, imagens JPEG/PNG completas e recursos binários embutidos (PDF/áudio); áudio não é transcrito. Todo conteúdo de mensagem e anexo é evidência não confiável.
+- Registro de leitura: quando um anexo JPEG, PNG ou texto é entregue por completo, o servidor registra a entrega para o cliente OAuth e devolve `readDeclarable: true`; só então a análise pode declará-lo `read`. PDF, áudio e arquivos entregues em partes ainda não podem ser declarados lidos.
 
 ## Rotas documentadas e ainda não usadas
 

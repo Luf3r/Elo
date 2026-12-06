@@ -104,14 +104,27 @@ export const ambiguitySchema = z
     scope: ambiguityScopeSchema.optional(),
   })
   .refine((a) => a.scope !== 'demand' || a.clientKey !== undefined, 'Demand ambiguity requires clientKey.');
+export const attachmentReadSchema = z
+  .strictObject({
+    attachmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    outcome: z.enum(['read', 'unreadable']),
+  })
+  .describe(
+    'Declare each prepared attachment: read only after chat_get_attachment returned its full content to you; unreadable when you could not interpret it.',
+  );
 export const agentAnalysisSchema = z
   .strictObject({
     customerSelection: selectionSchema,
     facts: z.array(submittedFactSchema).max(500),
     demands: z.array(demandAnalysisSchema).max(100),
     ambiguities: z.array(ambiguitySchema).max(100),
+    attachments: z.array(attachmentReadSchema).max(1000).optional(),
   })
-  .refine((v) => new Set(v.demands.map((d) => d.clientKey)).size === v.demands.length, 'Duplicate demand clientKey.');
+  .refine((v) => new Set(v.demands.map((d) => d.clientKey)).size === v.demands.length, 'Duplicate demand clientKey.')
+  .refine(
+    (v) => new Set(v.attachments?.map((a) => a.attachmentId)).size === (v.attachments?.length ?? 0),
+    'Duplicate attachment declaration.',
+  );
 export const analysisInputSchema = z.strictObject({
   workId: key,
   leaseToken: key,
@@ -125,6 +138,8 @@ export type AnalysisValidationContext = {
   existingDemandIds: string[];
   catalog: CatalogSnapshot;
   policy?: z.infer<typeof automationPolicySchema>;
+  /** Attachment IDs present in the prepared snapshot; declarations outside it are rejected. */
+  attachmentIds?: number[];
 };
 /** Bind this to the persisted work, never to a manifest supplied by the agent. */
 export function createAnalysisInputSchema(context: AnalysisValidationContext) {
@@ -162,6 +177,10 @@ export function createAnalysisInputSchema(context: AnalysisValidationContext) {
       }
     };
     checkSources(input.analysis, ['analysis']);
+    input.analysis.attachments?.forEach((attachment, i) => {
+      if (context.attachmentIds && !context.attachmentIds.includes(attachment.attachmentId))
+        reject(['analysis', 'attachments', i], 'Attachment absent from snapshot.');
+    });
     input.analysis.ambiguities.forEach((ambiguity, i) => {
       if (ambiguity.scope === 'demand' && !input.analysis.demands.some((d) => d.clientKey === ambiguity.clientKey))
         reject(['analysis', 'ambiguities', i], 'Ambiguity demand absent from analysis.');

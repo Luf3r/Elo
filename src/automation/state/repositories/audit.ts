@@ -190,6 +190,8 @@ export class AuditRepository {
       const expiredEvidence = this.pruneEvidence(now);
       this.sql.exec('DELETE FROM pending_cursors WHERE expires_at <= ?', now);
       this.sql.exec('DELETE FROM pending_activity WHERE expires_at <= ?', now);
+      this.sql.exec('DELETE FROM attachment_reads WHERE expires_at <= ?', now);
+      this.sql.exec('DELETE FROM attachment_coverage WHERE expires_at <= ?', now);
       const expired = this.sql
         .exec<{ work_id: string }>(
           'SELECT w.work_id FROM identity_reservations i JOIN work w ON w.work_id = i.work_id AND w.fence = i.fence WHERE w.expires_at <= ?',
