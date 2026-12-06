@@ -29,6 +29,11 @@ export function preparationProgress(state: WorkflowState) {
   };
 }
 
+/** Clock-independent wait for agents without a reliable clock; never below one second. */
+export function secondsUntil(retryAt: string, now = Date.now()): number {
+  return Math.min(86_400, Math.max(1, Math.ceil((Date.parse(retryAt) - now) / 1000)));
+}
+
 export function blockedPreparation(state: WorkflowState): PrepareResult {
   return {
     state: 'blocked',
@@ -58,6 +63,7 @@ export async function deferPreparation(
     state: 'deferred',
     workId: state.lease.workId,
     retryAt: nextRetryAt,
+    retryAfterSeconds: secondsUntil(nextRetryAt),
     leaseToken: state.lease.leaseToken,
     continuation: state.continuation,
     reason,
