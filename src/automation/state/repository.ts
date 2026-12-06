@@ -1,3 +1,4 @@
+import type { NonCustomerCategory } from '../../domain/policy-types';
 import type { DiscoveryCursor, PendingActivity } from '../discovery';
 import type { OperationInput, OperationsStore } from '../operations';
 import type { ListReviewsInput, WorkflowReview, WorkflowState } from '../service-state';
@@ -50,7 +51,7 @@ export class AccountRepository {
   private readonly customers: CustomersRepository;
   private readonly context: ContextRepository;
 
-  constructor(storage: DurableObjectStorage) {
+  constructor(private readonly storage: DurableObjectStorage) {
     this.audit = new AuditRepository(storage, {
       getExecutionPolicy: () => this.plans.getExecutionPolicy(),
       listReviews: (input, owner) => this.reviews.listReviews(input, owner),
@@ -146,6 +147,14 @@ export class AccountRepository {
   }
   savePendingPage(entries: PendingActivity[], policyVersion: number, next?: DiscoveryCursor) {
     return this.discovery.savePendingPage(entries, policyVersion, next);
+  }
+  /** Record a policy skip for owned work and close its observed activity atomically. */
+  closeIgnoredWork(lease: WorkLease, category: NonCustomerCategory, policyVersion: number, discoveryId?: string) {
+    this.storage.transactionSync(() => {
+      this.work.checkLease(lease);
+      if (discoveryId) this.discovery.closePendingActivity(discoveryId, 'ignored:' + lease.workId);
+      this.audit.recordAudit(`work_ignored_by_policy_${category}`, lease.workId, policyVersion, lease.owner);
+    });
   }
   recordDelivery(operationId: string, now: number, success: boolean) {
     return this.audit.recordDelivery(operationId, now, success);

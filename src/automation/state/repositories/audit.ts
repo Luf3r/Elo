@@ -1,3 +1,4 @@
+import type { NonCustomerCategory } from '../../../domain/policy-types';
 import { readJson } from '../../../shared/json';
 import { WATCHDOG_INTERVAL_MS } from '../../execution/maintenance';
 import { executionOperationSchema, type ExecutionCommand, type ExecutionOperation } from '../../operations';
@@ -26,6 +27,7 @@ export type AuditAction =
   | 'snapshot_persisted'
   | 'preparation_lock_acquired'
   | 'preparation_lock_released'
+  | `work_ignored_by_policy_${NonCustomerCategory}`
   | `preparation_deferred_${string}`
   | `preparation_failed_${string}`;
 

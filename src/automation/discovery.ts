@@ -5,6 +5,7 @@ import { throwIfCancelled } from '../shared/cancellation';
 import { positiveId } from '../agendor/chat/schemas';
 import { createAgendorChatClient } from './clients';
 import { accountState } from './state/budget';
+import { findIgnoredContact } from '../domain/ignored-contacts';
 import { allowedInboxIds, isInboxAllowed } from '../domain/inbox-policy';
 import { payloadDigest } from './operations';
 import type { AutomationPolicy, WorkLease } from './types';
@@ -107,6 +108,7 @@ export async function discoverPending(
   const repeated = cursor.seen.includes(signature);
   const entries: PendingActivity[] = [];
   let skipped = 0;
+  let ignored = 0;
   if (!repeated)
     for (const row of page.rows) {
       const timestamp = timestampMs(row);
@@ -115,6 +117,11 @@ export async function discoverPending(
         continue;
       }
       if (timestamp < cursor.startedAt - discoveryLookbackMs) continue;
+      // Only the sender id proven by this scoped route can match; prepare checks again.
+      if (findIgnoredContact(policy, row.contact)) {
+        ignored++;
+        continue;
+      }
       const eventId = 'pending:' + (await payloadDigest([accountId, inboxId, row.id, timestamp, row.status]));
       entries.push({
         eventId,
@@ -143,6 +150,7 @@ export async function discoverPending(
     coverage: {
       complete: false,
       skippedUnverified: skipped,
+      skippedIgnored: ignored,
       reason: repeated
         ? 'page_repeated'
         : pageCap
