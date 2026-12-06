@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { AgendorCrmClient, PagedResult } from '../../agendor/crm/types';
+import { findIgnoredContact } from '../../domain/ignored-contacts';
 import { candidateLookupLinks, readCustomerCandidates, readDuplicateCandidates } from '../../domain/identity';
+import type { AutomationPolicy, IgnoredContact } from '../../domain/policy-types';
 import { SafeError } from '../../shared/errors';
 import { readJson } from '../../shared/json';
 import { createAgendorChatClient, createConversationReader, readCanonicalConversation } from '../clients';
@@ -72,6 +74,29 @@ export async function deferPreparation(
   };
 }
 
+/** Close work whose verified contact is on the policy ignore list. Nothing else is read. */
+export async function ignoredPreparation(
+  ctx: WorkflowContext,
+  state: WorkflowState,
+  entry: IgnoredContact,
+  policyVersion: number,
+): Promise<PrepareResult> {
+  await ctx.repository.closeIgnoredWork(state.lease, entry.category, policyVersion, state.discoveryId);
+  return {
+    state: 'ignored',
+    workId: state.lease.workId,
+    reason: 'CONTACT_IGNORED_BY_POLICY',
+    category: entry.category,
+    policyVersion,
+  };
+}
+
+class IgnoredContactMatch extends Error {
+  constructor(readonly entry: IgnoredContact) {
+    super('Contact ignored by policy.');
+  }
+}
+
 export async function readConversationsStep(
   ctx: WorkflowContext,
   state: WorkflowState,
@@ -80,6 +105,7 @@ export async function readConversationsStep(
   settings: ReturnType<typeof authorizePreparation>,
   pending: PendingActivity | undefined,
   validateScope: () => Promise<void>,
+  policy: AutomationPolicy,
 ): Promise<PrepareResult | undefined> {
   for (const detail of evidence) {
     const conversationId = detail.id;
@@ -92,8 +118,8 @@ export async function readConversationsStep(
       await persistWorkflow(ctx.repository, state);
     };
     const reader = createConversationReader({
-      getConversation: (id) =>
-        readCanonicalConversation(
+      getConversation: async (id) => {
+        const conversation = await readCanonicalConversation(
           {
             getConversation: async () => detail,
             getContact: async (contactId) => {
@@ -103,22 +129,34 @@ export async function readConversationsStep(
           },
           id,
           { allowedInboxIds: settings.inboxIds },
-        ),
+        );
+        // The canonical contact is verified; stop before any message or attachment read.
+        const ignored = findIgnoredContact(policy, conversation.contact);
+        if (ignored) throw new IgnoredContactMatch(ignored);
+        return conversation;
+      },
       listAttachments: (id, options) => chat.listAttachments(id, { ...options, beforePage: validateScope }),
       listMessages: async (id, options) => {
         await validateScope();
         return chat.listMessages(id, options);
       },
     });
-    const snapshot = await reader.readConversation(
-      { conversationId },
-      {
-        previous,
-        onProgress: save,
-        maxMessagePages: settings.limits.maxMessagePages,
-        maxAttachmentPages: settings.limits.maxAttachmentPages,
-      },
-    );
+    let snapshot;
+    try {
+      snapshot = await reader.readConversation(
+        { conversationId },
+        {
+          previous,
+          onProgress: save,
+          maxMessagePages: settings.limits.maxMessagePages,
+          maxAttachmentPages: settings.limits.maxAttachmentPages,
+        },
+      );
+    } catch (error) {
+      if (error instanceof IgnoredContactMatch)
+        return await ignoredPreparation(ctx, state, error.entry, policy.version);
+      throw error;
+    }
     const invalidHistory = snapshot.coverage.missingReasons.filter((reason) =>
       [
         'conversation_mismatch',

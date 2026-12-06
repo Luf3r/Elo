@@ -49,6 +49,11 @@ export class DiscoveryRepository {
       : undefined;
   }
 
+  /** Close an observed activity without a plan; later activity is a new event. */
+  closePendingActivity(eventId: string, closureId: string): void {
+    this.sql.exec('UPDATE pending_activity SET plan_id = ? WHERE event_id = ? AND plan_id IS NULL', closureId, eventId);
+  }
+
   savePendingPage(entries: PendingActivity[], policyVersion: number, next?: DiscoveryCursor) {
     return this.storage.transactionSync(() => {
       if (this.getExecutionPolicy()?.version !== policyVersion)

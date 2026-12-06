@@ -79,6 +79,9 @@ export class AutomationAccount extends DurableObject<Env> {
   async getPendingActivity(id: string) {
     return this.repository.getPendingActivity(id);
   }
+  async closeIgnoredWork(...args: Parameters<AccountRepository['closeIgnoredWork']>) {
+    return this.repository.closeIgnoredWork(...args);
+  }
   async savePendingPage(...args: Parameters<AccountRepository['savePendingPage']>) {
     return this.repository.savePendingPage(...args);
   }

@@ -60,7 +60,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     discoveryTool,
     'discover',
     discoveryInputSchema,
-    'Discover pending or updated conversations in preview, one verified inbox page per call. Continue with the opaque cursor and original inboxIds. Returns metadata and exact prepare inputs; writes only discovery checkpoints in SQLite.',
+    'Discover pending or updated conversations in preview, one verified inbox page per call. Continue with the opaque cursor and original inboxIds. Returns metadata and exact prepare inputs; contacts on the policy ignore list are skipped and counted in coverage.skippedIgnored. Writes only discovery checkpoints in SQLite.',
     false,
     (s, i) => s.discover(i),
   );
@@ -68,7 +68,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'automation_prepare_sync',
     'prepare',
     prepareInputSchema,
-    'Prepare current Chat messages, customer Markdown, CRM candidates and catalog for agent analysis. Start with requestId,target,mode and optionally narrow inboxIds or set page limits; resume only with returned workId,leaseToken,continuation after waiting retryAfterSeconds (retryAt is the same moment on the server clock). Incomplete history and unread attachments remain explicit. Preview never writes CRM.',
+    'Prepare current Chat messages, customer Markdown, CRM candidates and catalog for agent analysis. Start with requestId,target,mode and optionally narrow inboxIds or set page limits; resume only with returned workId,leaseToken,continuation after waiting retryAfterSeconds (retryAt is the same moment on the server clock). Incomplete history and unread attachments remain explicit. State ignored means the verified Chat contact is on the policy ignore list and the work is closed without reading messages. Preview never writes CRM.',
     false,
     async (s, input) => {
       const result = await s.prepare(prepareInputSchema.parse(input));
@@ -157,7 +157,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'automation_update_policy',
     'updatePolicy',
     updatePolicyInputSchema,
-    'Update an allowlisted policy patch with expectedVersion. Enabling mutation capabilities requires each corresponding OAuth grant. Policy changes invalidate old plans; this call never writes CRM.',
+    'Update an allowlisted policy patch with expectedVersion. Enabling mutation capabilities requires each corresponding OAuth grant. ignoredContacts lists known non-customers by Chat contact id or normalized E.164 phone; they are skipped before any message or CRM read. Policy changes invalidate old plans; this call never writes CRM.',
     false,
     (s, i) => s.updatePolicy(i),
   );
