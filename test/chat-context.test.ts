@@ -157,9 +157,19 @@ describe('bounded Chat context', () => {
     const client = clientFor(() => ({ payload: [{ id: 2, message_type: 'unexpected', sender: {} }] }));
     expect((await client.listMessages(200)).messages[0]?.direction).toBe('unknown');
   });
-  it('leaves unverified numeric message direction unknown and rejects inconsistent conversation identity', async () => {
-    const client = clientFor(() => ({ payload: [{ id: 2, message_type: 0 }] }));
-    expect((await client.listMessages(200)).messages[0]).toMatchObject({ direction: 'unknown', messageType: 0 });
+  it('maps the numeric wire message type to direction and rejects inconsistent conversation identity', async () => {
+    const client = clientFor(() => ({
+      payload: [0, 1, 2, 3, 4, '1', null].map((messageType, index) => ({ id: index + 2, message_type: messageType })),
+    }));
+    expect((await client.listMessages(200)).messages.map((m) => m.direction)).toEqual([
+      'incoming',
+      'outgoing',
+      'activity',
+      'outgoing',
+      'unknown',
+      'unknown',
+      'unknown',
+    ]);
     const other = clientFor(() => ({ payload: [{ id: 1, conversation_id: 201 }] }));
     await expect(other.listMessages(200)).rejects.toMatchObject({ code: 'UPSTREAM_INVALID_RESPONSE' });
   });
