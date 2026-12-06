@@ -188,3 +188,29 @@ it('accepts the live payload-only List all inboxes shape below the page ceiling'
     '/api/v1/accounts/123/conversations',
   ]);
 });
+
+it('skips senders on the policy ignore list without saving them as pending', async () => {
+  const { service } = await setup();
+  await service.updatePolicy({
+    expectedVersion: 2,
+    patch: { ignoredContacts: [{ chatContactId: 77, category: 'internal' }] },
+  });
+  const fetch = vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith('/inboxes'))
+      return Response.json({ payload: [{ id: 4101 }, { id: 4102 }], links: { next: null } });
+    return Response.json({
+      data: {
+        payload: [
+          { id: 101, inbox_id: 4101, timestamp: timestamp(), status: 'open', meta: { sender: { id: 77 } } },
+          { id: 102, inbox_id: 4101, timestamp: timestamp(), status: 'open', meta: { sender: { id: 78 } } },
+        ],
+      },
+      links: { next: null },
+    });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const page = await service.discover({ inboxIds: [4101] });
+  expect(page).toMatchObject({ coverage: { skippedIgnored: 1 } });
+  expect(page.candidates.map((c) => c.conversationId)).toEqual([102]);
+});

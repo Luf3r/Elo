@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { positiveId } from '../../shared/contracts/crm-updates';
 import { date, internalSources, key, taskParentSchema, version } from '../../domain/schemas/common';
 import { coverageSchema, preparedWorkSchema } from '../../domain/schemas/snapshot';
+import { nonCustomerCategorySchema } from '../../domain/policy-types';
 
 export const snapshotManifestSchema = z.strictObject({
   workId: key,
@@ -66,6 +67,13 @@ export const prepareResultSchema = z.discriminatedUnion('state', [
     recovery: z.string(),
   }),
   z.strictObject({ state: z.literal('empty') }),
+  z.strictObject({
+    state: z.literal('ignored'),
+    workId: key,
+    reason: z.literal('CONTACT_IGNORED_BY_POLICY'),
+    category: nonCustomerCategorySchema,
+    policyVersion: version,
+  }),
   z.strictObject({ state: z.literal('review'), workId: key, reviewIds: z.array(key).min(1) }),
 ]);
 

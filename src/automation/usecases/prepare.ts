@@ -1,5 +1,6 @@
 import { parseInput } from '../../agendor/crm/schemas';
 import { requireAutomationOperation } from '../../domain/authorization';
+import { findIgnoredContact } from '../../domain/ignored-contacts';
 import { throwIfCancelled } from '../../shared/cancellation';
 import { SafeError } from '../../shared/errors';
 import { createAgendorChatClient, createAgendorCrmClient } from '../clients';
@@ -23,6 +24,7 @@ import { authorizePreparation, enforceInboxPolicy, type PreparationRequest } fro
 import {
   blockedPreparation,
   deferPreparation,
+  ignoredPreparation,
   preparationProgress,
   readConversationsStep,
   resolveCandidatesStep,
@@ -88,7 +90,8 @@ export async function prepareWork(
     }
   }
   const request: PreparationRequest = { target: state.lease.target, mode: state.lease.mode, ...state.scope };
-  const settings = authorizePreparation(await ctx.policy(), request);
+  const policy = await ctx.policy();
+  const settings = authorizePreparation(policy, request);
   const pending = state.discoveryId ? await loadPendingActivity(ctx, state.discoveryId, request) : undefined;
   if (pending?.planId) return { state: 'empty' };
   const priorDeferral = state.preparationDeferral;
@@ -118,9 +121,9 @@ export async function prepareWork(
   const validateScope = async () => {
     owns(state, ctx.auth, ctx.env);
     await ctx.repository.renewPreparation(state.lease, preparationLock);
-    const policy = await ctx.policy();
-    const current = authorizePreparation(policy, request);
-    if (pending && discoverySettings(ctx.env, policy, [pending.inboxId]).reason)
+    const latest = await ctx.policy();
+    const current = authorizePreparation(latest, request);
+    if (pending && discoverySettings(ctx.env, latest, [pending.inboxId]).reason)
       throw new SafeError('POLICY_BLOCKED', 'Pending activity scope is no longer authorized.', false, 403);
     if (state.conversationIds.length > current.limits.maxConversations)
       unavailable('Too many conversations for the current policy; select an explicit conversation.');
@@ -160,6 +163,9 @@ export async function prepareWork(
         throw new SafeError('UPSTREAM_INVALID_RESPONSE', 'Conversation identity changed.', false);
       evidence.push(detail);
       await validateScope();
+      // The sender id comes from the scoped route just re-read; phone needs the canonical contact.
+      const ignored = findIgnoredContact(policy, detail.contact);
+      if (ignored) return await ignoredPreparation(ctx, state, ignored, policy.version);
       const previous = state.conversations.find((c) => c.conversationId === conversationId);
       if (previous && previous.inboxId !== detail.inboxId) unavailable('Conversation inbox changed; prepare again.');
     }
@@ -173,6 +179,7 @@ export async function prepareWork(
         settings,
         pending,
         validateScope,
+        policy,
       );
       if (conversationResult) return conversationResult;
     }
