@@ -1,5 +1,6 @@
 import { parseInput } from '../../agendor/crm/schemas';
 import { authorizeSubmission, requireAutomationOperation } from '../../domain/authorization';
+import { ambiguityScope } from '../../domain/ambiguity';
 import { buildSyncPlan } from '../../domain/planner';
 import { readJson } from '../../shared/json';
 import { createAgendorChatClient } from '../clients';
@@ -82,7 +83,18 @@ export async function submit(ctx: WorkflowContext, raw: unknown) {
     plan.state = 'review';
     plan.orderedCommands = [];
     plan.reviewIds = [
-      await createReview(ctx, state, plan.reviewReasons?.length ? plan.reviewReasons : ['ANALYSIS_REQUIRES_REVIEW']),
+      await createReview(
+        ctx,
+        state,
+        plan.reviewReasons?.length ? plan.reviewReasons : ['ANALYSIS_REQUIRES_REVIEW'],
+        input.analysis.ambiguities.map((a) => ({
+          code: a.code,
+          description: a.description,
+          scope: ambiguityScope(a),
+          ...(a.clientKey ? { clientKey: a.clientKey } : {}),
+          sources: a.sources.map((s) => ({ kind: s.kind, id: s.id })),
+        })),
+      ),
     ];
   }
   state.analysis = input.analysis;

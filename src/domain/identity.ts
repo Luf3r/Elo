@@ -1,6 +1,7 @@
 import { createOrganizationSchema, createPersonSchema } from '../shared/contracts/crm-mutations';
 import type { CatalogSnapshot } from '../shared/contracts/crm';
 import type { AgentAnalysis } from './schemas/analysis';
+import { blocksCustomer } from './ambiguity';
 import type { CustomerResolution } from './schemas/planning';
 import type { CustomerCandidate, CustomerCandidates } from './schemas/snapshot';
 import { normalizedPhone, sameEntity, uniqueSources } from './identity-candidates';
@@ -66,7 +67,7 @@ export function resolveCustomer(
     return review('CHAT_PERSON_CREATION_REQUIRES_REVIEW');
   if (!candidates.coverage.complete || candidates.coverage.missingReasons.length)
     return review('CANDIDATE_COVERAGE_INCOMPLETE');
-  if (input.ambiguities.some((a) => !a.clientKey)) return review('CUSTOMER_AMBIGUOUS');
+  if (input.ambiguities.some(blocksCustomer)) return review('CUSTOMER_AMBIGUOUS');
   const selection = input.customerSelection;
   const entity = selection.kind === 'new' ? selection.entity : selection.kind;
   const facts = input.facts.filter((f) => f.entity === entity);

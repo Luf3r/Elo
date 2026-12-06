@@ -27,6 +27,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 ## [Não publicado]
 
 - **Direção das mensagens do Chat (correção)**: o adaptador passa a mapear o `message_type` numérico que a API real envia (enum herdado do Chatwoot: `0` entrada, `1` saída, `2` atividade, `3` template automático de saída) para `direction`. Antes só os valores em texto eram aceitos e, em produção, toda mensagem chegava como `unknown`, o que fazia o planner descartar qualquer evento da equipe (preparação, proposta enviada) e impedia o avanço de etapa. Valores fora do enum continuam `unknown`.
+- **Escopo das ambiguidades (contrato de `automation_submit_analysis`)**: cada ambiguidade aceita `scope` opcional. `customer` (padrão sem `clientKey`) mantém o bloqueio de identidade e de todas as demandas; `demand` (padrão com `clientKey`, que passa a ser obrigatório e precisa existir em `demands`) bloqueia só aquela demanda; `note` nunca bloqueia. Sem `scope`, o comportamento anterior é preservado. Antes, qualquer observação sem `clientKey`, como um contato de terceiro, impedia todas as demandas da conversa.
+- **Revisões mostram as ambiguidades**: revisões criadas por `automation_submit_analysis` passam a guardar `ambiguities` (código, descrição, escopo efetivo, `clientKey` e fontes sem revisão), expostas por `automation_list_reviews`. Antes, quem revisava via só os códigos de motivo.
 
 ## [0.3.0] — 2026-12-06
 

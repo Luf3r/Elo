@@ -1,4 +1,5 @@
 import type { AgentAnalysis } from './schemas/analysis';
+import { blocksDemand } from './ambiguity';
 import type { CustomerResolution, DemandRecord, DemandResolution } from './schemas/planning';
 import { uniqueSources } from './identity';
 const sameReference = (
@@ -30,8 +31,7 @@ export function resolveDemands(
       reviewReasons,
     });
     if (customer.kind === 'review') return review('CUSTOMER_NEEDS_REVIEW');
-    if (input.ambiguities.some((a) => !a.clientKey || a.clientKey === request.clientKey))
-      return review('DEMAND_AMBIGUOUS');
+    if (input.ambiguities.some((a) => blocksDemand(a, request.clientKey))) return review('DEMAND_AMBIGUOUS');
     const owned = existing.filter((d) => d.customerId === customer.customerId);
     const references = request.references ?? [];
     const proven = owned.filter(

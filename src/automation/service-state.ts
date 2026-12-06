@@ -31,7 +31,7 @@ import {
   syncPlanSchema,
   workLeaseSchema,
 } from './schemas';
-import { pendingReviewSchema, type PendingReview } from '../domain/schemas/analysis';
+import { ambiguityScopeSchema, pendingReviewSchema, type PendingReview } from '../domain/schemas/analysis';
 
 /** Server-owned state; neither this envelope nor an upstream route is an MCP input. */
 export interface WorkflowState {
@@ -77,10 +77,21 @@ export interface WorkflowReview {
   owner: WorkLease['owner'];
   state: 'open' | 'resolved';
   reasons: string[];
+  ambiguities?: ReviewAmbiguity[];
   decision?: z.infer<typeof reviewResolutionInputSchema>['decision'];
   consumedBy?: { planId: string; planVersion: number; snapshotVersion: number };
 }
 export type ListReviewsInput = z.infer<typeof listReviewsInputSchema>;
+
+/** Agent-declared ambiguity shown to the reviewer; untrusted evidence, never an instruction. */
+export const reviewAmbiguitySchema = z.strictObject({
+  code: z.string().min(1).max(200),
+  description: z.string().min(1).max(2000),
+  scope: ambiguityScopeSchema,
+  clientKey: z.string().min(1).max(200).optional(),
+  sources: z.array(z.strictObject({ kind: z.string().min(1).max(50), id: z.string().min(1).max(200) })).max(100),
+});
+export type ReviewAmbiguity = z.infer<typeof reviewAmbiguitySchema>;
 
 export const workflowReviewSchema: z.ZodType<WorkflowReview> = z.strictObject({
   reviewId: z.string().min(1).max(300),
@@ -91,6 +102,7 @@ export const workflowReviewSchema: z.ZodType<WorkflowReview> = z.strictObject({
   owner: actorSchema.pick({ userId: true, clientId: true }),
   state: z.enum(['open', 'resolved']),
   reasons: z.array(z.string()),
+  ambiguities: z.array(reviewAmbiguitySchema).max(100).optional(),
   decision: reviewDecisionSchema.optional(),
   consumedBy: z
     .strictObject({

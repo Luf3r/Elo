@@ -235,3 +235,33 @@ it('binds approval to its reviewed plan and does not bypass unresolved canonical
     expect.arrayContaining([expect.objectContaining({ action: 'review_consumed', targetId: review.reviewId })]),
   );
 });
+
+it('shows the agent-declared ambiguities with their effective scope to the reviewer', async () => {
+  const f = await fixture();
+  const source = f.first.work.snapshot.sourceRefs!.find((s) => s.kind === 'message')!;
+  const sources = [{ kind: 'message' as const, id: source.id, revision: source.revision }];
+  const analysis = buildAnalysis({
+    facts: [],
+    demands: [],
+    ambiguities: [
+      { code: 'THIRD_PARTY_EMAIL', description: 'Email belongs to a third party', sources },
+      { code: 'UNREAD_CONTEXT', description: 'Context note', sources, scope: 'note' },
+    ],
+  });
+  expect((await f.service.submit(f.submission(f.first.work, analysis))).state).toBe('review');
+  const review = (await f.service.listReviews({})).reviews[0]!;
+  expect(review.ambiguities).toEqual([
+    {
+      code: 'THIRD_PARTY_EMAIL',
+      description: 'Email belongs to a third party',
+      scope: 'customer',
+      sources: [{ kind: 'message', id: source.id }],
+    },
+    {
+      code: 'UNREAD_CONTEXT',
+      description: 'Context note',
+      scope: 'note',
+      sources: [{ kind: 'message', id: source.id }],
+    },
+  ]);
+});

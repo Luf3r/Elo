@@ -2,6 +2,7 @@ import { TENANT_ACCOUNT_KEY } from '../app/config/tenant';
 import { createDealRecordSchema, createTaskRecordSchema } from '../shared/contracts/crm-mutations';
 import type { AutomationPolicy } from './policy-types';
 import type { AgentAnalysis } from './schemas/analysis';
+import { blocksDemand } from './ambiguity';
 import type { Fact, SourceRef } from './schemas/common';
 import type { PlannerDecision, ResolutionBundle, StageEvidence } from './schemas/planning';
 import type { DealSnapshot, PreparedWork } from './schemas/snapshot';
@@ -104,7 +105,7 @@ export function decideDemand(
     result.reviewReasons.push(...resolved.reviewReasons);
     return result;
   }
-  if (analysis.ambiguities.some((a) => !a.clientKey || a.clientKey === clientKey)) {
+  if (analysis.ambiguities.some((a) => blocksDemand(a, clientKey))) {
     result.reviewReasons.push('DEMAND_AMBIGUOUS');
     return result;
   }

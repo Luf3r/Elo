@@ -6,7 +6,7 @@ import { SafeError } from '../../shared/errors';
 import { readJson } from '../../shared/json';
 import { discoverySettings } from '../discovery';
 import { customerContextInputSchema } from '../schemas';
-import { workflowStateSchema, type WorkflowState } from '../service-state';
+import { workflowStateSchema, type ReviewAmbiguity, type WorkflowState } from '../service-state';
 import { accountState } from '../state/budget';
 import type { AutomationPolicy } from '../types';
 import { defaultAutomationPolicy, type PreparationRequest } from './policy';
@@ -74,7 +74,12 @@ export async function loadWorkflow(ctx: WorkflowContext, id: string) {
   return state;
 }
 
-export async function createReview(ctx: WorkflowContext, state: WorkflowState, reasons: string[]) {
+export async function createReview(
+  ctx: WorkflowContext,
+  state: WorkflowState,
+  reasons: string[],
+  ambiguities: ReviewAmbiguity[] = [],
+) {
   const reviewId = 'review:' + state.lease.workId + ':' + (state.work?.snapshotVersion ?? state.snapshotVersion ?? 1);
   await ctx.repository.putReview({
     reviewId,
@@ -85,6 +90,7 @@ export async function createReview(ctx: WorkflowContext, state: WorkflowState, r
     owner: state.lease.owner,
     state: 'open',
     reasons: [...new Set(reasons)].slice(0, 100),
+    ...(ambiguities.length ? { ambiguities: ambiguities.slice(0, 100) } : {}),
   });
   return reviewId;
 }

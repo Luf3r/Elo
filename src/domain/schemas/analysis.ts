@@ -91,12 +91,16 @@ export const demandAnalysisSchema = z.strictObject({
   items: z.array(itemSchema).max(100),
   commitments: z.array(commitmentSchema).max(100),
 });
-export const ambiguitySchema = z.strictObject({
-  code: key,
-  description: z.string().min(1).max(2000),
-  sources,
-  clientKey: key.optional(),
-});
+export const ambiguityScopeSchema = z.enum(['customer', 'demand', 'note']);
+export const ambiguitySchema = z
+  .strictObject({
+    code: key,
+    description: z.string().min(1).max(2000),
+    sources,
+    clientKey: key.optional(),
+    scope: ambiguityScopeSchema.optional(),
+  })
+  .refine((a) => a.scope !== 'demand' || a.clientKey !== undefined, 'Demand ambiguity requires clientKey.');
 export const agentAnalysisSchema = z
   .strictObject({
     customerSelection: selectionSchema,
@@ -155,6 +159,10 @@ export function createAnalysisInputSchema(context: AnalysisValidationContext) {
       }
     };
     checkSources(input.analysis, ['analysis']);
+    input.analysis.ambiguities.forEach((ambiguity, i) => {
+      if (ambiguity.scope === 'demand' && !input.analysis.demands.some((d) => d.clientKey === ambiguity.clientKey))
+        reject(['analysis', 'ambiguities', i], 'Ambiguity demand absent from analysis.');
+    });
     input.analysis.facts.forEach((fact, i) => {
       if (
         fact.clientKey !== undefined &&
