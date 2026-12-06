@@ -183,6 +183,7 @@ describe('durable account coordination', () => {
       { version: 7 },
       { version: 8 },
       { version: 9 },
+      { version: 10 },
     ]);
   });
 
@@ -541,6 +542,7 @@ it('migrates existing v1 plans as invalid and preserves command tombstones throu
     { version: 7 },
     { version: 8 },
     { version: 9 },
+    { version: 10 },
   ]);
 });
 

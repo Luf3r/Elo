@@ -81,7 +81,20 @@ export async function ignoredPreparation(
   entry: IgnoredContact,
   policyVersion: number,
 ): Promise<PrepareResult> {
-  await ctx.repository.closeIgnoredWork(state.lease, entry.category, policyVersion, state.discoveryId);
+  await ctx.repository.closeIgnoredWork(
+    state.lease,
+    {
+      workId: state.lease.workId,
+      customerId: state.customerId,
+      conversationIds: state.conversationIds,
+      origin: 'policy',
+      category: entry.category,
+      ...(entry.label ? { description: entry.label } : {}),
+      policyVersion,
+      closedAt: new Date().toISOString(),
+    },
+    state.discoveryId,
+  );
   return {
     state: 'ignored',
     workId: state.lease.workId,

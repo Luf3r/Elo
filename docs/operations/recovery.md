@@ -34,6 +34,7 @@ Procedimentos operacionais vigentes para pausar a automação, reconciliar opera
 ## 3. Revisões humanas e reprocessamento
 
 - **Listar revisões**: `automation_list_reviews` (`automation:read`, `chat:read`, `crm:read`) paginado por `cursor`.
+- **Conferir encerramentos como não cliente**: `automation_list_closures` (mesmos escopos) lista, do mais recente ao mais antigo, os trabalhos fechados pela análise do agente, pela lista `ignoredContacts` da política ou por decisão de revisão, com categoria, conversas, descrição e fontes. Um encerramento errado se desfaz removendo o contato da lista, se for o caso, e reprocessando a conversa com `automation_reprocess`.
 - **Resolver revisão**: `automation_resolve_review` (`automation:manage`, `chat:read`, `crm:read`) exige `reviewId` e `expectedVersion`. A resolução invalida planos antigos, reabre apenas o mesmo `workId` e exige nova rodada `automation_prepare_sync` → `automation_submit_analysis` com as fontes atuais (a revisão é consumida por CAS ao gravar o novo plano). Decisões nunca migram para outra conversa nem concedem escopos CRM ausentes.
 - **Reprocessar intervalo**: `automation_reprocess` (`automation:manage`, `chat:read`, `crm:read`) exige alvo explícito (`conversation` ou `customer`) e intervalo validado `from`/`to`, abrindo nova preparação em `preview` enquanto preserva registros de auditoria e efeitos incertos anteriores.
 

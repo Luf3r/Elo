@@ -59,6 +59,7 @@ const OPTIONAL_TOOLS = [
   'automation_get_operation',
   'automation_get_customer_context',
   'automation_list_reviews',
+  'automation_list_closures',
   'automation_resolve_review',
   'automation_get_status',
   'automation_list_audit',

@@ -1,6 +1,6 @@
-import type { NonCustomerCategory } from '../../domain/policy-types';
 import type { DiscoveryCursor, PendingActivity } from '../discovery';
 import type { OperationInput, OperationsStore } from '../operations';
+import type { ClosureRecord, ListClosuresInput } from '../schemas/operations';
 import type { ListReviewsInput, WorkflowReview, WorkflowState } from '../service-state';
 import type {
   AgentAnalysis,
@@ -18,6 +18,7 @@ import type {
 } from '../types';
 import { AttachmentsRepository, type AttachmentDelivery } from './repositories/attachments';
 import { AuditRepository, EVIDENCE_RETENTION_MS, type AuditAction } from './repositories/audit';
+import { ClosuresRepository } from './repositories/closures';
 import { CommandsRepository } from './repositories/commands';
 import {
   ContextRepository,
@@ -42,6 +43,7 @@ export {
 /** Thin repository facade composing aggregate repositories for the account Durable Object. */
 export class AccountRepository {
   private readonly attachments: AttachmentsRepository;
+  private readonly closures: ClosuresRepository;
   private readonly audit: AuditRepository;
   private readonly discovery: DiscoveryRepository;
   private readonly work: WorkRepository;
@@ -103,6 +105,7 @@ export class AccountRepository {
       getExecutionCommand: (key) => this.commands.getExecutionCommand(key),
     });
     this.attachments = new AttachmentsRepository(storage);
+    this.closures = new ClosuresRepository(storage);
   }
 
   recordAttachmentDelivery(delivery: AttachmentDelivery, owner: WorkLease['owner']) {
@@ -149,12 +152,36 @@ export class AccountRepository {
     return this.discovery.savePendingPage(entries, policyVersion, next);
   }
   /** Record a policy skip for owned work and close its observed activity atomically. */
-  closeIgnoredWork(lease: WorkLease, category: NonCustomerCategory, policyVersion: number, discoveryId?: string) {
+  closeIgnoredWork(lease: WorkLease, closure: ClosureRecord, discoveryId?: string) {
     this.storage.transactionSync(() => {
       this.work.checkLease(lease);
+      if (closure.workId !== lease.workId || closure.origin !== 'policy') throw Error('CLOSURE_SCOPE_INVALID');
       if (discoveryId) this.discovery.closePendingActivity(discoveryId, 'ignored:' + lease.workId);
-      this.audit.recordAudit(`work_ignored_by_policy_${category}`, lease.workId, policyVersion, lease.owner);
+      this.closures.record(closure, lease.owner);
+      this.audit.recordAudit(
+        `work_ignored_by_policy_${closure.category}`,
+        lease.workId,
+        closure.policyVersion,
+        lease.owner,
+      );
     });
+  }
+  /** Record a noop non-customer plan already saved for owned work. */
+  recordNonCustomerClosure(lease: WorkLease, closure: ClosureRecord) {
+    this.storage.transactionSync(() => {
+      this.work.checkLease(lease);
+      if (closure.workId !== lease.workId || closure.origin !== 'analysis') throw Error('CLOSURE_SCOPE_INVALID');
+      this.closures.record(closure, lease.owner);
+      this.audit.recordAudit(
+        `work_closed_not_customer_${closure.category}`,
+        lease.workId,
+        closure.policyVersion,
+        lease.owner,
+      );
+    });
+  }
+  listClosures(input: ListClosuresInput, owner: WorkLease['owner']) {
+    return this.closures.list(input, owner);
   }
   recordDelivery(operationId: string, now: number, success: boolean) {
     return this.audit.recordDelivery(operationId, now, success);

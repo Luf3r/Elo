@@ -145,6 +145,16 @@ export const migrations: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    up(sql) {
+      sql.exec(`
+        CREATE TABLE closures (work_id TEXT PRIMARY KEY, closed_at INTEGER NOT NULL, user_id TEXT NOT NULL, client_id TEXT NOT NULL, expires_at INTEGER NOT NULL, data TEXT NOT NULL);
+        CREATE INDEX closures_owner ON closures(user_id, client_id, closed_at);
+        CREATE INDEX closures_expiry ON closures(expires_at);
+      `);
+    },
+  },
 ];
 
 /** Apply pending migrations in ascending version order inside one synchronous transaction. */
