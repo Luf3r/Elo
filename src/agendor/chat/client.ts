@@ -5,6 +5,7 @@ import { SafeError } from '../../shared/errors';
 import { isChatConfigured } from '../../app/config/integrations';
 import { throwIfCancelled } from '../../shared/cancellation';
 import { createChatTransport } from './transport';
+import { orderMessagePage } from './message-order';
 import {
   chatConversationIdInput,
   conversationDetailSchema,
@@ -214,18 +215,13 @@ export function createAgendorChatClient(
         messagesEnvelopeSchema,
         await get(`/accounts/${account}/conversations/${conversationId}/messages${after ? `?after=${after}` : ''}`),
       );
-      const messages = result.payload.map(summarizeMessage);
-      if (messages.some((message) => message.conversationId !== undefined && message.conversationId !== conversationId))
+      const page = result.payload.map(summarizeMessage);
+      if (page.some((message) => message.conversationId !== undefined && message.conversationId !== conversationId))
         throw new SafeError('UPSTREAM_INVALID_RESPONSE', 'Chat returned inconsistent message identity.', false);
-      // Exclusive ascending after contract validated by the operator on conversations 42/203.
-      let previous = after;
-      for (const message of messages) {
-        if (message.id <= previous)
-          throw new SafeError('UPSTREAM_INVALID_RESPONSE', 'Chat message cursor did not advance.', false);
-        previous = message.id;
-      }
+      // Exclusive `after` validated on conversations 42/203; ordering is by created_at (see message-order.ts).
+      const { messages, nextAfter } = orderMessagePage(page, after);
       const startReached = after === 1;
-      const endReached = messages.length < 100;
+      const endReached = nextAfter === undefined;
       return {
         conversationId,
         messages,
@@ -247,7 +243,7 @@ export function createAgendorChatClient(
           },
           editedMessageContent: { status: 'unavailable', reason: 'upstream_whatsapp_api_limitation' },
         },
-        ...(!endReached ? { continuation: { conversationId, after: previous } } : {}),
+        ...(nextAfter !== undefined ? { continuation: { conversationId, after: nextAfter } } : {}),
       };
     },
     async searchContacts(input: { query: string }) {

@@ -249,6 +249,7 @@ export function createConversationReader(deps: ConversationReaderDependencies) {
             return finish();
           }
           last = message.id;
+          // A full page's cursor stops before its last second, so the next page may repeat messages.
           messages.set(message.id, message);
         }
         const next = page.continuation;
@@ -266,7 +267,7 @@ export function createConversationReader(deps: ConversationReaderDependencies) {
           next.conversationId !== conversation.id ||
           !Number.isSafeInteger(next.after) ||
           next.after <= 0 ||
-          next.after !== last
+          !page.messages.some((message) => message.id === next.after)
         ) {
           reasons.add('cursor_invalid');
           continuation = undefined;
