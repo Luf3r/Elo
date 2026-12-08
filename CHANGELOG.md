@@ -27,6 +27,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **Mensagens do mesmo segundo (correção)**: o Agendor Chat filtra `messages?after=` por id, mas ordena por `created_at`, e mensagens criadas no mesmo segundo podem chegar com os ids trocados. Antes, isso derrubava a leitura com `UPSTREAM_INVALID_RESPONSE` ("Chat message cursor did not advance"), como na conversa 1358 de produção: a página só quebra quando inclui a mensagem 86083132, e a seguinte, 86083133, tem o mesmo horário da criação da conversa. Agora a inversão dentro do mesmo segundo é aceita e a página sai ordenada por id; outras inversões continuam falhando fechado. Em página cheia, `continuation.after` passa a parar antes do último segundo da página, e a página seguinte pode repetir mensagens, deduplicadas por id na preparação (`chat_list_messages` avisa na descrição).
+
 ## [0.4.0] — 2026-12-07
 
 - **Publicação conjunta**: a `0.3.0` não chegou a ser publicada; esta versão leva a produção as mudanças da `0.3.0` e as listadas abaixo.

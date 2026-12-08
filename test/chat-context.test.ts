@@ -61,6 +61,95 @@ describe('bounded Chat context', () => {
     expect(result.coverage.missingReasons).toContain('history_start_not_reached');
     expect(result.continuation).toBeUndefined();
   });
+  it('accepts ids out of order within the same second and returns the page sorted by id', async () => {
+    const at = (id: number, createdAt: number) => ({ ...message(id), created_at: createdAt });
+    const client = clientFor(() => ({ payload: [at(5, 1000), at(3, 1000), at(6, 1001)] }));
+    const result = await client.listMessages(200);
+    expect(result.messages.map((m) => m.id)).toEqual([3, 5, 6]);
+    expect(result.continuation).toBeUndefined();
+    expect(result.coverage.complete).toBe(true);
+  });
+  it('still fails closed when an older id has a strictly later timestamp', async () => {
+    const at = (id: number, createdAt: number) => ({ ...message(id), created_at: createdAt });
+    for (const payload of [
+      [at(5, 1000), at(3, 1001)],
+      [at(5, 1000), at(6, 1001), at(3, 1001)],
+      [at(3, 1001), at(4, 1000)],
+      [at(3, 1000), at(3, 1000)],
+    ])
+      await expect(clientFor(() => ({ payload })).listMessages(200)).rejects.toThrow(
+        'Chat message cursor did not advance.',
+      );
+  });
+  it('fails closed on out-of-order ids without timestamps and on ids at or before the cursor', async () => {
+    const bare = (id: number) => ({ id, conversation_id: 200, message_type: 0 });
+    await expect(clientFor(() => ({ payload: [bare(5), bare(3)] })).listMessages(200)).rejects.toThrow(
+      'Chat message cursor did not advance.',
+    );
+    await expect(clientFor(() => ({ payload: [message(10)] })).listMessages(200, { after: 10 })).rejects.toThrow(
+      'Chat message cursor did not advance.',
+    );
+  });
+  it('moves the cursor of a full page before its last second so same-second messages are read again', async () => {
+    const page = Array.from({ length: 100 }, (_, i) => ({ ...message(i + 2), created_at: i < 98 ? 1000 + i : 2000 }));
+    const result = await clientFor(() => ({ payload: page })).listMessages(200);
+    expect(result.messages).toHaveLength(100);
+    expect(result.continuation).toEqual({ conversationId: 200, after: 99 });
+  });
+  it('fails closed when a full page cannot move its cursor past a single second', async () => {
+    const page = Array.from({ length: 100 }, (_, i) => message(i + 2));
+    await expect(clientFor(() => ({ payload: page })).listMessages(200)).rejects.toThrow(
+      'Chat message cursor did not advance.',
+    );
+  });
+  it('deduplicates messages repeated at a page boundary', async () => {
+    const reader = context.createConversationReader({
+      getConversation: async () => ({ id: 200, contact: null }),
+      listAttachments: async () => ({
+        attachments: [],
+        coverage: { complete: true, missingReasons: [], pagesRead: 1 },
+      }),
+      listMessages: async (_id, input) =>
+        input?.after === 1
+          ? {
+              conversationId: 200,
+              messages: [{ id: 2 }, { id: 3 }, { id: 4 }],
+              coverage: { complete: false, missingReasons: [], pagesRead: 1 },
+              continuation: { conversationId: 200, after: 2 },
+            }
+          : {
+              conversationId: 200,
+              messages: [{ id: 3 }, { id: 4 }, { id: 5 }],
+              coverage: {
+                complete: false,
+                missingReasons: [],
+                pagesRead: 1,
+                history: { startReached: false, endReached: true, messagesRead: 3, pagesRead: 1, complete: false },
+              },
+            },
+    });
+    const result = await reader.readConversation({ conversationId: 200 });
+    expect(result.messages.map((m) => m.id)).toEqual([2, 3, 4, 5]);
+    expect(result.coverage.missingReasons).not.toContain('message_cursor_invalid');
+    expect(result.coverage.missingReasons).not.toContain('cursor_invalid');
+  });
+  it('rejects a continuation that does not point at a message of the page', async () => {
+    const reader = context.createConversationReader({
+      getConversation: async () => ({ id: 200, contact: null }),
+      listAttachments: async () => ({
+        attachments: [],
+        coverage: { complete: true, missingReasons: [], pagesRead: 1 },
+      }),
+      listMessages: async () => ({
+        conversationId: 200,
+        messages: [{ id: 2 }, { id: 3 }],
+        coverage: { complete: false, missingReasons: [], pagesRead: 1 },
+        continuation: { conversationId: 200, after: 7 },
+      }),
+    });
+    const result = await reader.readConversation({ conversationId: 200 });
+    expect(result.coverage.missingReasons).toContain('cursor_invalid');
+  });
   it('selects contact attributes without leaking raw metadata and keeps multiple conversations', async () => {
     const client = clientFor((url) =>
       url.pathname.endsWith('/contacts/300')
