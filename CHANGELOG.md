@@ -27,6 +27,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+## [0.4.1] — 2026-12-07
+
 - **Mensagens com ids fora de ordem (correção)**: o Agendor Chat filtra `messages?after=` por id, mas ordena por `created_at`, e algumas mensagens recebem o id antes de outra e o horário logo depois dela. Na conversa 1358 de produção, a atividade "Assistente Comercial atribuiu a si mesmo esse atendimento" (86083132) aparece depois da resposta 86083133, e a leitura caía com `UPSTREAM_INVALID_RESPONSE` ("Chat message cursor did not advance"). Agora inversões de até 60 segundos são aceitas e a página sai ordenada por id; inversões maiores, horário que volta na ordem do upstream e ids repetidos continuam falhando fechado. Em página cheia, `continuation.after` passa a parar antes do último minuto da página, e a página seguinte pode repetir mensagens, deduplicadas por id na preparação (`chat_list_messages` avisa na descrição).
 
 ## [0.4.0] — 2026-12-07
