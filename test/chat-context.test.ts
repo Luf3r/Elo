@@ -61,7 +61,7 @@ describe('bounded Chat context', () => {
     expect(result.coverage.missingReasons).toContain('history_start_not_reached');
     expect(result.continuation).toBeUndefined();
   });
-  it('accepts ids out of order within the same second and returns the page sorted by id', async () => {
+  it('accepts ids out of order within the skew window and returns the page sorted by id', async () => {
     const at = (id: number, createdAt: number) => ({ ...message(id), created_at: createdAt });
     const client = clientFor(() => ({ payload: [at(5, 1000), at(3, 1000), at(6, 1001)] }));
     const result = await client.listMessages(200);
@@ -69,11 +69,21 @@ describe('bounded Chat context', () => {
     expect(result.continuation).toBeUndefined();
     expect(result.coverage.complete).toBe(true);
   });
-  it('still fails closed when an older id has a strictly later timestamp', async () => {
+  it('reads conversation 1358, whose assignment activity got its id before a reply and its time after it', async () => {
     const at = (id: number, createdAt: number) => ({ ...message(id), created_at: createdAt });
     for (const payload of [
-      [at(5, 1000), at(3, 1001)],
-      [at(5, 1000), at(6, 1001), at(3, 1001)],
+      [at(86083133, 1793127199), at(86083132, 1793127200), at(86083147, 1793127200)],
+      [at(86083133, 1793127199), at(86083147, 1793127200), at(86083132, 1793127200)],
+    ]) {
+      const result = await clientFor(() => ({ payload })).listMessages(200, { after: 86083131 });
+      expect(result.messages.map((m) => m.id)).toEqual([86083132, 86083133, 86083147]);
+    }
+  });
+  it('still fails closed on larger inversions, time going back upstream and repeated ids', async () => {
+    const at = (id: number, createdAt: number) => ({ ...message(id), created_at: createdAt });
+    for (const payload of [
+      [at(5, 1000), at(3, 1061)],
+      [at(5, 1000), at(6, 1061), at(3, 1061)],
       [at(3, 1001), at(4, 1000)],
       [at(3, 1000), at(3, 1000)],
     ])
@@ -90,13 +100,13 @@ describe('bounded Chat context', () => {
       'Chat message cursor did not advance.',
     );
   });
-  it('moves the cursor of a full page before its last second so same-second messages are read again', async () => {
+  it('moves the cursor of a full page before its skew window so late messages are read again', async () => {
     const page = Array.from({ length: 100 }, (_, i) => ({ ...message(i + 2), created_at: i < 98 ? 1000 + i : 2000 }));
     const result = await clientFor(() => ({ payload: page })).listMessages(200);
     expect(result.messages).toHaveLength(100);
     expect(result.continuation).toEqual({ conversationId: 200, after: 99 });
   });
-  it('fails closed when a full page cannot move its cursor past a single second', async () => {
+  it('fails closed when a full page fits inside the skew window', async () => {
     const page = Array.from({ length: 100 }, (_, i) => message(i + 2));
     await expect(clientFor(() => ({ payload: page })).listMessages(200)).rejects.toThrow(
       'Chat message cursor did not advance.',
