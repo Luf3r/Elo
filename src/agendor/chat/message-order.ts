@@ -25,9 +25,9 @@ const cursorError = () => new SafeError('UPSTREAM_INVALID_RESPONSE', 'Chat messa
 /**
  * Validate one `messages?after=` page and choose the next cursor.
  *
- * Agendor Chat filters by `id > after` but sorts by `created_at`. Some messages, such as assignment
- * activities, get their id before an outgoing message and their timestamp a moment after it, so the
- * page may come with ids out of order. Inversions of up to `MESSAGE_ORDER_SKEW_SECONDS` are accepted
+ * Agendor Chat filters by `id > after` but sorts by `created_at`. Messages stored almost together,
+ * such as an assignment activity and the reply that triggered it, may come with ids out of order
+ * (conversation 1358: both in the same second). Inversions of up to `MESSAGE_ORDER_SKEW_SECONDS` are accepted
  * and the page is returned sorted by id. Larger inversions, inversions without timestamps, repeated
  * ids and ids at or before the cursor still fail closed.
  *
