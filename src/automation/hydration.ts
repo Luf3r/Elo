@@ -65,8 +65,9 @@ export async function hydrateRecord(
   }
   const record = { ref, fields: fields(raw, ref.kind, [source]), lastWritten: [...written.values()] };
   if (ref.kind !== 'deal') return { record, source };
-  const funnelId = id(current.funnel);
   const stage = object(current.dealStage);
+  // Agendor deal details carry the funnel only inside the stage object.
+  const funnelId = id(current.funnel) ?? id(stage.funnel);
   // Detail contracts may return a stage object or the supported sequence.
   const matches = catalog.stages.filter(
     (s) =>

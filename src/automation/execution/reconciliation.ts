@@ -54,6 +54,19 @@ export function matchesFields(record: unknown, desired: Record<string, unknown>)
       return canonical(value) === canonical(expected);
     });
 }
+/**
+ * Agendor writes a stage as `{ funnel, dealStage }` (funnel id and stage sequence) but reads it back
+ * nested as `dealStage: { id, sequence, funnel: { id } }`. Only that read shape confirms the change.
+ */
+export function matchesStage(record: unknown, desired: Record<string, unknown>): boolean {
+  const stage = object(object(record)?.dealStage);
+  return (
+    typeof desired.funnel === 'number' &&
+    typeof desired.dealStage === 'number' &&
+    stage?.sequence === desired.dealStage &&
+    object(stage.funnel)?.id === desired.funnel
+  );
+}
 export async function readRef(ref: CrmMutationRef, reads: ReconciliationReads): Promise<unknown> {
   switch (ref.kind) {
     case 'organization':
@@ -86,7 +99,9 @@ export async function checkedReceipt(
   const record = await readRef(ref, deps.reads);
   const data = object(record);
   const desired = await desiredFields(ledger.command, ledger.operationId, deps.repository);
-  if (data?.id !== ref.id || !matchesFields(record, desired)) return;
+  const matches =
+    ledger.command.kind === 'change_stage' ? matchesStage(record, desired) : matchesFields(record, desired);
+  if (data?.id !== ref.id || !matches) return;
   return {
     operationId: ledger.operationId,
     commandKey: ledger.command.commandKey,

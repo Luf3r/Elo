@@ -146,7 +146,11 @@ async function scenario(
     createDeal: (parent, record) => write('deal', { dealStatus: 1, ...record, [parent.kind]: parent.id }),
     createTask: (parent, record) => write('task', { ...record, [parent.kind]: parent.id }),
     changeStage: async (id, patch) => {
-      records.set(id, { ...records.get(id), ...patch });
+      // Agendor reads the stage back nested, not in the `{ funnel, dealStage }` write shape.
+      records.set(id, {
+        ...records.get(id),
+        dealStage: { sequence: patch.dealStage, funnel: { id: patch.funnel } },
+      });
       return { state: 'confirmed', ref: { kind: 'deal', id }, returnedFields: patch };
     },
     enrichOrganization: vi.fn(),
