@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isEntrypoint, parseCliArgs } from './lib/args.ts';
-import { origin, resource, writeLoginUrl, writeSession } from './lib/oauth-session.ts';
+import { loginUrlPath, origin, resource, sessionPath, writeLoginUrl, writeSession } from './lib/oauth-session.ts';
 
 interface OAuthMetadata {
   issuer?: unknown;
@@ -32,14 +32,34 @@ const READ_SCOPE = 'crm:read chat:read offline_access';
 // Preview automation only: no CRM write, create, enrich or automation:manage.
 const AUTOMATION_PREVIEW_SCOPE = 'crm:read chat:read automation:read automation:process offline_access';
 
+// Policy changes only: CRM write capabilities a policy may grant, and no offline_access, so the
+// session cannot be renewed and ends with its 24h access token.
+const MANAGE_SCOPE =
+  'crm:read chat:read crm:create crm:enrich crm:write automation:read automation:process automation:manage';
+export const manageSessionPath = '.tooling/oauth-session-manage.json';
+export const manageLoginUrlPath = '.tooling/oauth-login-url-manage.txt';
+
 /** Resolve the requested OAuth scope from CLI arguments; `--automation` adds preview automation scopes. */
 export function loginScope(argv: string[]): string {
-  const parsed = parseCliArgs(argv, { flags: ['--automation'], unknownOptionMessage: 'Unknown oauth:login option.' });
+  const parsed = parseCliArgs(argv, {
+    flags: ['--automation', '--manage'],
+    unknownOptionMessage: 'Unknown oauth:login option.',
+  });
+  assert(!(parsed.flags.has('--automation') && parsed.flags.has('--manage')), 'Use either --automation or --manage.');
+  if (parsed.flags.has('--manage')) return MANAGE_SCOPE;
   return parsed.flags.has('--automation') ? AUTOMATION_PREVIEW_SCOPE : READ_SCOPE;
+}
+
+/** Local files for a scope: the manage session never replaces the session verification scripts use. */
+export function loginFiles(scope: string): { session: string; loginUrl: string } {
+  return scope === MANAGE_SCOPE
+    ? { session: manageSessionPath, loginUrl: manageLoginUrlPath }
+    : { session: sessionPath, loginUrl: loginUrlPath };
 }
 
 /** Run the interactive localhost OAuth PKCE browser login flow and save the local session. */
 export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
+  const files = loginFiles(scope);
   const verifier = randomBytes(32).toString('base64url');
   const state = randomBytes(32).toString('base64url');
   let clientId = '';
@@ -88,14 +108,17 @@ export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
           Number.isFinite(token.expires_in),
         'Invalid token response.',
       );
-      writeSession({
-        issuer: origin,
-        resource,
-        clientId,
-        accessToken: token.access_token,
-        refreshToken: typeof token.refresh_token === 'string' ? token.refresh_token : undefined,
-        expiresAt: Date.now() + token.expires_in * 1000,
-      });
+      writeSession(
+        {
+          issuer: origin,
+          resource,
+          clientId,
+          accessToken: token.access_token,
+          refreshToken: typeof token.refresh_token === 'string' ? token.refresh_token : undefined,
+          expiresAt: Date.now() + token.expires_in * 1000,
+        },
+        files.session,
+      );
       res.end('Login OAuth concluído. Pode voltar à conversa.');
       console.log('OAuth browser login PASS. Session stored in ignored local file; credentials hidden.');
       server.close();
@@ -151,9 +174,9 @@ export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
     }).toString();
-    writeLoginUrl(url.href);
+    writeLoginUrl(url.href, files.loginUrl);
     console.log(
-      'Browser authorization URL ready in .tooling/oauth-login-url.txt. Open locally and finish the email login; do not share the file.',
+      `Browser authorization URL ready in ${files.loginUrl}. Open locally and finish the email login; do not share the file.`,
     );
     setTimeout(
       () => {
