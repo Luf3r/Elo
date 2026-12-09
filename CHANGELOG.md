@@ -29,6 +29,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+## [0.5.1] — 2026-12-08
+
 - **Demanda analisada em preview ganha negócio em `apply`**: a análise em `preview` registra a demanda sem negócio. Quando a mesma conversa voltava em `apply`, o Elo reconhecia a demanda como existente, esperava o negócio dela no snapshot e mandava o plano para revisão com `DEAL_SNAPSHOT_MISMATCH`, sem criar nada (piloto da conversa 1589, depois do ensaio em preview). Agora a demanda conhecida que nunca teve negócio nem comando `deal:<demandId>` reservado gera o `create_deal`, com as mesmas regras de demanda nova (pedido explícito, funil, etapa). Demanda com negócio, ou com comando de negócio já reservado, continua exigindo o negócio no snapshot.
 
 - **`oauth:login -- --manage --reuse-client`**: faz o login de gestão no cliente OAuth da sessão de verificação, reaproveitando o `client_id` e a porta do callback local gravados em `.tooling/oauth-login-url.txt`, sem registrar outro cliente. Revisões e trabalhos pertencem ao cliente que os criou; sem essa opção, a sessão `--manage` (cliente novo) não via nem resolvia as revisões abertas pela sessão de preview. A URL gravada precisa ser deste servidor e ter callback `http://127.0.0.1:<porta>/callback`.
