@@ -8,6 +8,8 @@ import { normalizeDocument, normalizeEmail } from './normalize';
 
 export interface CandidateCrmReader {
   getPerson(id: number): Promise<unknown>;
+  /** Reads the linked person's organization; without it only the person is offered. */
+  getOrganization?(id: number): Promise<unknown>;
   searchPeople(input: SearchPeopleInput): Promise<PagedResult<unknown>>;
   searchOrganizations(input: SearchOrganizationsInput): Promise<PagedResult<unknown>>;
 }
@@ -149,6 +151,31 @@ export async function readCustomerCandidates(
             crmPersonId: contact.crmPersonId,
             method: 'direct_agendor_link',
           };
+          // The linked person's company is the usual customer; offer it with the same verified evidence.
+          const organizationId = person.organizationIds[0];
+          if (organizationId !== undefined && crm.getOrganization) {
+            const organizationRecord = await crm.getOrganization(organizationId).catch((error: unknown) => {
+              if (
+                error instanceof BudgetDeferredError ||
+                (error instanceof SafeError && (error.code === 'MCP_UNAUTHORIZED' || error.code === 'POLICY_BLOCKED'))
+              )
+                throw error;
+              return undefined;
+            });
+            const organization =
+              object(organizationRecord).id === organizationId
+                ? await add(organizationRecord, 'organization')
+                : undefined;
+            if (organization)
+              result.verifiedLinks!.push({
+                ref: organization.ref,
+                sourceRefs: [
+                  { kind: 'contact', id: String(contact.id), revision },
+                  ...person.sourceRefs,
+                  ...organization.sourceRefs,
+                ],
+              });
+          }
           result.candidateRead = { status: 'not_needed' };
           result.duplicateCheck = { status: 'not_checked', currentPersonId: contact.crmPersonId };
           result.candidates = [...parsed.values()];

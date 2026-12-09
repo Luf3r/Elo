@@ -250,6 +250,7 @@ export async function resolveCandidatesStep(
   });
   const candidatesCrm = {
     getPerson: (id: number) => remembered('person:' + id, z.unknown(), () => crm.getPerson(id)),
+    getOrganization: (id: number) => remembered('organization:' + id, z.unknown(), () => crm.getOrganization(id)),
     searchPeople: (input: Parameters<typeof crm.searchPeople>[0]) =>
       remembered('people:' + JSON.stringify(input), pagedResultSchema, () => crm.searchPeople(input)),
     searchOrganizations: (input: Parameters<typeof crm.searchOrganizations>[0]) =>
