@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.5.1` | `762025c` | `7bf20dcc-ddcb-4347-b250-58dcfd6aae68` | 2026-12-08 | Demanda analisada em preview ganha negócio em `apply` e `oauth:login --manage --reuse-client`; rollout 10/50/100% a partir do staging |
 | `0.5.0` | `e5185bb` | `ccdd79a2-73de-45a3-a438-cbf6e080ee25` | 2026-12-08 | Organização vinculada à pessoa do contato entra como candidata a cliente e o submit orienta escolher a empresa; rollout 10/50/100% a partir do staging |
 | `0.4.1` | `916df2c` | `44d2c617-c78c-4ae4-8b6c-9c5184548dbd` | 2026-12-07 | Ids de mensagens do Chat fora de ordem em até 60 s deixam de derrubar a leitura (conversa 1358); rollout 10/50/100% a partir do staging |
 | `0.4.0` | `eee133e` | `a28e1e44-49a4-4bf2-b6c1-cf362e4b75c9` | 2026-12-07 | Inclui a `0.3.0`, nunca publicada sozinha: direção numérica das mensagens do Chat, leitura e transcrição de anexos, escopo das ambiguidades, abordagem `renewal`, contatos ignorados e encerramento de não clientes; rollout 10/50/100% a partir do staging |
@@ -28,6 +29,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+## [0.5.2] — 2026-12-08
 
 - **Confirmação da mudança de etapa**: o Agendor recebe a etapa como `{ funnel, dealStage }` (ID do funil e sequência), mas devolve na leitura `dealStage: { id, sequence, funnel: { id } }`, sem `funnel` no primeiro nível. O Elo comparava a leitura com o formato de escrita, então toda mudança de etapa feita com sucesso terminava em revisão com `UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN` (piloto da conversa 1589, negócio 47588513). Agora a confirmação compara `dealStage.sequence` e `dealStage.funnel.id`.
 - **Funil de negócio existente**: a hidratação lia o funil de `funnel` no primeiro nível do negócio, campo que o Agendor não devolve, e ficava sem funil e etapa para negócios já existentes. Agora lê de `dealStage.funnel`.
