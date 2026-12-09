@@ -28,6 +28,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **Organização do contato como cliente**: quando o contato do Chat tem vínculo nativo verificado com uma pessoa do CRM e essa pessoa está ligada a uma organização, a preparação lê a organização (uma requisição a mais ao CRM) e a oferece como candidata verificada, junto com a pessoa. A análise pode então escolher a organização, que é o caso comum (negócio na empresa); a pessoa fica para serviços a pessoa física, como passa a dizer a descrição de `automation_submit_analysis`. Antes só a pessoa era candidata, e o negócio da conversa 1589 seria criado na pessoa em vez da empresa. Organização ilegível ou com id diferente deixa só a pessoa.
+
 - **`oauth:login -- --manage`**: nova opção para o responsável alterar a política por `automation_update_policy`. Pede `automation:manage` e `crm:create`, `crm:enrich` e `crm:write` (necessários para pôr essas capacidades na política), sem `offline_access`, então a sessão expira em 24 h sem renovação. Grava em `.tooling/oauth-session-manage.json` e `.tooling/oauth-login-url-manage.txt`, sem substituir a sessão usada pelos scripts de verificação. Antes, nenhum script pedia `automation:manage`.
 
 ## [0.4.1] — 2026-12-07

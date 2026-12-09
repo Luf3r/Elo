@@ -3,6 +3,7 @@ import * as identity from '../../src/domain/identity';
 import type { AgentAnalysis } from '../../src/automation/types';
 import { catalogFixture } from '../fixtures/automation';
 import { buildAnalysis, buildCandidate, buildCandidates, buildFact, buildSourceRef } from '../fixtures/builders';
+import { BudgetDeferredError, SafeError } from '../../src/shared/errors';
 
 const source = buildSourceRef();
 
@@ -199,6 +200,72 @@ describe('conservative customer resolution', () => {
     expect(result.coverage.complete).toBe(true);
     expect(result.candidates.map((c) => c.ref.id)).toContain(13);
     expect(result.verifiedLinks?.[0]).toMatchObject({ ref: { kind: 'person', id: 13 } });
+  });
+
+  it('offers the linked person organization as a verified candidate the analysis may select', async () => {
+    const noSearch = async () => {
+      throw new Error('No search expected for a verified link');
+    };
+    const candidates = await identity.readCustomerCandidates(
+      {
+        searchPeople: noSearch,
+        searchOrganizations: noSearch,
+        async getPerson() {
+          return { id: 13, name: 'Person', organization: { id: 11, name: 'Company' } };
+        },
+        async getOrganization(id) {
+          return { id, name: 'Company', cnpj: '00141979000118' };
+        },
+      },
+      { id: 42, name: 'Person', crmPersonId: 13 },
+      'contact-r1',
+    );
+    expect(candidates.coverage.complete).toBe(true);
+    expect(candidates.candidates.map((c) => c.ref)).toEqual([
+      { kind: 'person', id: 13 },
+      { kind: 'organization', id: 11 },
+    ]);
+    expect(candidates.verifiedLinks?.map((l) => l.ref)).toEqual([
+      { kind: 'person', id: 13 },
+      { kind: 'organization', id: 11 },
+    ]);
+    const resolve = (customerSelection: AgentAnalysis['customerSelection']) =>
+      identity.resolveCustomer(buildAnalysis({ customerSelection, facts: [] }), candidates, catalogFixture);
+    expect(resolve({ kind: 'organization', id: 11 })).toMatchObject({
+      kind: 'resolved',
+      ref: { kind: 'organization', id: 11 },
+    });
+    expect(resolve({ kind: 'person', id: 13 })).toMatchObject({ kind: 'resolved', ref: { kind: 'person', id: 13 } });
+    expect(resolve({ kind: 'organization', id: 12 })).toMatchObject({ kind: 'review' });
+  });
+
+  it('keeps only the person when the linked organization cannot be read, and defers on rate limits', async () => {
+    const reader = (getOrganization: () => Promise<unknown>) => ({
+      searchPeople: async () => ({ items: [], pageInfo: { page: 1, perPage: 100, hasNext: false, nextPage: null } }),
+      searchOrganizations: async () => ({
+        items: [],
+        pageInfo: { page: 1, perPage: 100, hasNext: false, nextPage: null },
+      }),
+      getPerson: async () => ({ id: 13, name: 'Person', organization: 11 }),
+      getOrganization,
+    });
+    const contact = { id: 42, name: 'Person', crmPersonId: 13 };
+    for (const failing of [
+      async () => ({ id: 99, name: 'Other' }),
+      async () => Promise.reject(new SafeError('UPSTREAM_UNAVAILABLE', 'Synthetic outage.', true)),
+    ]) {
+      const result = await identity.readCustomerCandidates(reader(failing), contact, 'contact-r1');
+      expect(result.coverage.complete).toBe(true);
+      expect(result.candidates.map((c) => c.ref.kind)).toEqual(['person']);
+      expect(result.verifiedLinks?.map((l) => l.ref.kind)).toEqual(['person']);
+    }
+    await expect(
+      identity.readCustomerCandidates(
+        reader(async () => Promise.reject(new BudgetDeferredError())),
+        contact,
+        'contact-r1',
+      ),
+    ).rejects.toBeInstanceOf(BudgetDeferredError);
   });
 
   it('fails candidate coverage closed when pagination loops or linked identity is missing', async () => {
