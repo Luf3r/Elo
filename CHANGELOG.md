@@ -28,6 +28,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **`oauth:login -- --manage`**: nova opção para o responsável alterar a política por `automation_update_policy`. Pede `automation:manage` e `crm:create`, `crm:enrich` e `crm:write` (necessários para pôr essas capacidades na política), sem `offline_access`, então a sessão expira em 24 h sem renovação. Grava em `.tooling/oauth-session-manage.json` e `.tooling/oauth-login-url-manage.txt`, sem substituir a sessão usada pelos scripts de verificação. Antes, nenhum script pedia `automation:manage`.
+
 ## [0.4.1] — 2026-12-07
 
 - **Mensagens com ids fora de ordem (correção)**: o Agendor Chat filtra `messages?after=` por id, mas ordena por `created_at`, e mensagens gravadas no mesmo instante podem vir com os ids trocados. Na conversa 1358 de produção, a atividade "Assistente Comercial atribuiu a si mesmo esse atendimento" (86083132) e a resposta 86083133 têm o mesmo `created_at` e vinham nessa ordem invertida, e a leitura caía com `UPSTREAM_INVALID_RESPONSE` ("Chat message cursor did not advance"). Agora inversões de até 60 segundos são aceitas e a página sai ordenada por id; inversões maiores, horário que volta na ordem do upstream e ids repetidos continuam falhando fechado. Em página cheia, `continuation.after` passa a parar antes do último minuto da página, e a página seguinte pode repetir mensagens, deduplicadas por id na preparação (`chat_list_messages` avisa na descrição).
