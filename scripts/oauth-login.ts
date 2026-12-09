@@ -3,7 +3,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isEntrypoint, parseCliArgs } from './lib/args.ts';
-import { loginUrlPath, origin, resource, sessionPath, writeLoginUrl, writeSession } from './lib/oauth-session.ts';
+import {
+  loginUrlPath,
+  origin,
+  readLoginUrl,
+  resource,
+  sessionPath,
+  writeLoginUrl,
+  writeSession,
+} from './lib/oauth-session.ts';
 
 interface OAuthMetadata {
   issuer?: unknown;
@@ -42,12 +50,44 @@ export const manageLoginUrlPath = '.tooling/oauth-login-url-manage.txt';
 /** Resolve the requested OAuth scope from CLI arguments; `--automation` adds preview automation scopes. */
 export function loginScope(argv: string[]): string {
   const parsed = parseCliArgs(argv, {
-    flags: ['--automation', '--manage'],
+    flags: ['--automation', '--manage', '--reuse-client'],
     unknownOptionMessage: 'Unknown oauth:login option.',
   });
   assert(!(parsed.flags.has('--automation') && parsed.flags.has('--manage')), 'Use either --automation or --manage.');
   if (parsed.flags.has('--manage')) return MANAGE_SCOPE;
   return parsed.flags.has('--automation') ? AUTOMATION_PREVIEW_SCOPE : READ_SCOPE;
+}
+
+/**
+ * `--manage --reuse-client` signs in the OAuth client of the stored verification session instead of
+ * registering a new one. Reviews and work belong to the client that created them, so only that client
+ * can resolve them.
+ */
+export function reusesClient(argv: string[]): boolean {
+  const parsed = parseCliArgs(argv, {
+    flags: ['--automation', '--manage', '--reuse-client'],
+    unknownOptionMessage: 'Unknown oauth:login option.',
+  });
+  assert(!parsed.flags.has('--reuse-client') || parsed.flags.has('--manage'), '--reuse-client requires --manage.');
+  return parsed.flags.has('--reuse-client');
+}
+
+/** Client ID and loopback callback of the stored verification login, checked against this server. */
+export function storedClient(loginUrl: string): { clientId: string; redirectUri: string; port: number } {
+  const url = new URL(loginUrl);
+  const clientId = url.searchParams.get('client_id');
+  const redirect = new URL(url.searchParams.get('redirect_uri') ?? '');
+  assert(url.origin === origin && url.pathname === '/authorize', 'Stored login URL belongs to another server.');
+  assert(clientId, 'Stored login URL has no client.');
+  assert(
+    redirect.protocol === 'http:' &&
+      redirect.hostname === '127.0.0.1' &&
+      redirect.pathname === '/callback' &&
+      !redirect.search &&
+      Number(redirect.port) > 0,
+    'Stored login URL has an unexpected callback.',
+  );
+  return { clientId, redirectUri: redirect.href, port: Number(redirect.port) };
 }
 
 /** Local files for a scope: the manage session never replaces the session verification scripts use. */
@@ -58,8 +98,9 @@ export function loginFiles(scope: string): { session: string; loginUrl: string }
 }
 
 /** Run the interactive localhost OAuth PKCE browser login flow and save the local session. */
-export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
+export async function runOauthLogin(scope = READ_SCOPE, options: { reuseClient?: boolean } = {}): Promise<void> {
   const files = loginFiles(scope);
+  const reused = options.reuseClient ? storedClient(readLoginUrl()) : undefined;
   const verifier = randomBytes(32).toString('base64url');
   const state = randomBytes(32).toString('base64url');
   let clientId = '';
@@ -135,13 +176,13 @@ export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
   });
 
   await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
+    server.listen(reused?.port ?? 0, '127.0.0.1', resolve);
   });
 
   try {
     const address = server.address() as AddressInfo | null;
     assert(address && typeof address.port === 'number', 'Local callback server failed to bind.');
-    redirectUri = `http://127.0.0.1:${address.port}/callback`;
+    redirectUri = reused?.redirectUri ?? `http://127.0.0.1:${address.port}/callback`;
     const metadata = await jsonFetch<OAuthMetadata>(`${origin}/.well-known/oauth-authorization-server`);
     assert(
       metadata.issuer === origin &&
@@ -150,19 +191,22 @@ export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
         metadata.registration_endpoint === `${origin}/register`,
       'Unexpected OAuth endpoints.',
     );
-    const client = await jsonFetch<DynamicClientRegistration>(metadata.registration_endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_name: 'Elo - verificação local',
-        redirect_uris: [redirectUri],
-        grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'],
-        token_endpoint_auth_method: 'none',
-      }),
-    });
-    assert(typeof client.client_id === 'string', 'Invalid registration.');
-    clientId = client.client_id;
+    if (reused) clientId = reused.clientId;
+    else {
+      const client = await jsonFetch<DynamicClientRegistration>(metadata.registration_endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Elo - verificação local',
+          redirect_uris: [redirectUri],
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+        }),
+      });
+      assert(typeof client.client_id === 'string', 'Invalid registration.');
+      clientId = client.client_id;
+    }
     const url = new URL(metadata.authorization_endpoint);
     url.search = new URLSearchParams({
       client_id: clientId,
@@ -193,5 +237,6 @@ export async function runOauthLogin(scope = READ_SCOPE): Promise<void> {
 }
 
 if (isEntrypoint(import.meta.url)) {
-  void runOauthLogin(loginScope(process.argv.slice(2)));
+  const argv = process.argv.slice(2);
+  void runOauthLogin(loginScope(argv), { reuseClient: reusesClient(argv) });
 }

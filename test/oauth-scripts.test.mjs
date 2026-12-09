@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { origin, validateMcpTarget } from '../scripts/lib/oauth-session.ts';
-import { loginFiles, loginScope } from '../scripts/oauth-login.ts';
+import { loginFiles, loginScope, reusesClient, storedClient } from '../scripts/oauth-login.ts';
 test('credentials cannot be sent to another remote MCP host or a URL carrying query credentials', () => {
   for (const target of [
     'https://other.workers.dev/mcp',
@@ -44,4 +44,26 @@ test('oauth:login --manage asks for policy scopes without offline_access and kee
       loginUrl: '.tooling/oauth-login-url.txt',
     });
   assert.throws(() => loginScope(['--automation', '--manage']));
+});
+
+test('oauth:login --manage --reuse-client signs in the stored verification client on its own loopback callback', () => {
+  assert.equal(reusesClient(['--manage', '--reuse-client']), true);
+  assert.equal(reusesClient(['--manage']), false);
+  assert.throws(() => reusesClient(['--reuse-client']));
+  assert.throws(() => reusesClient(['--automation', '--reuse-client']));
+  const login = (redirect, base = origin) =>
+    `${base}/authorize?client_id=abc&redirect_uri=${encodeURIComponent(redirect)}&scope=crm%3Aread`;
+  assert.deepEqual(storedClient(login('http://127.0.0.1:63846/callback')), {
+    clientId: 'abc',
+    redirectUri: 'http://127.0.0.1:63846/callback',
+    port: 63846,
+  });
+  for (const bad of [
+    login('http://127.0.0.1:63846/callback', 'https://other.workers.dev'),
+    login('https://127.0.0.1:63846/callback'),
+    login('http://evil.example:63846/callback'),
+    login('http://127.0.0.1:63846/other'),
+    login('http://127.0.0.1/callback'),
+  ])
+    assert.throws(() => storedClient(bad));
 });
