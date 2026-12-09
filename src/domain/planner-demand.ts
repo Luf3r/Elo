@@ -114,7 +114,8 @@ export function decideDemand(
     result.reviewReasons.push('DEMAND_APPROACH_UNKNOWN');
     return result;
   }
-  if (!demand.explicitRequest.value && resolved.kind === 'create') {
+  const creating = resolved.kind === 'create' || resolved.createDeal === true;
+  if (!demand.explicitRequest.value && creating) {
     result.reviewReasons.push('EXPLICIT_REQUEST_REQUIRED');
     return result;
   }
@@ -124,7 +125,7 @@ export function decideDemand(
     return result;
   }
   const snapshots = work.snapshot.deals?.filter((d) => d.demandId === resolved.demandId) ?? [];
-  if ((resolved.kind === 'resolved' && snapshots.length !== 1) || (resolved.kind === 'create' && snapshots.length)) {
+  if ((!creating && snapshots.length !== 1) || (creating && snapshots.length)) {
     result.reviewReasons.push('DEAL_SNAPSHOT_MISMATCH');
     return result;
   }

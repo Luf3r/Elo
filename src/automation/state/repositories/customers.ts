@@ -28,6 +28,8 @@ export interface ResolveWorkTransactionInput {
   catalog: CatalogSnapshot;
   basis: PlanBasis;
   existingDemands: DemandRecord[];
+  /** Existing demands without a deal whose `deal:<demandId>` command was ever reserved. */
+  reservedDealDemandIds?: string[];
   reservations: ReadonlyArray<{ customerId: string; workId: string }>;
   pendingReview?: NonNullable<WorkflowState['pendingReview']>;
 }
@@ -137,6 +139,16 @@ export class CustomersRepository {
           catalog,
           basis,
           existingDemands: existing,
+          reservedDealDemandIds: existing
+            .filter((d) => !d.dealRef)
+            .map((d) => d.demandId)
+            .filter(
+              (id) =>
+                this.sql.exec('SELECT 1 FROM commands WHERE command_key = ? LIMIT 1', `deal:${id}`).toArray().length >
+                  0 ||
+                this.sql.exec('SELECT 1 FROM execution_commands WHERE command_key = ? LIMIT 1', `deal:${id}`).toArray()
+                  .length > 0,
+            ),
           reservations,
           pendingReview: reviewed?.pending,
         }),
