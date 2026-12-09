@@ -15,6 +15,22 @@ const request = buildDemand();
 const input = (items: AgentAnalysis['demands']): AgentAnalysis => buildAnalysis({ demands: items });
 
 describe('demand identity', () => {
+  it('creates the deal for a known demand only when it never had a deal nor a reserved deal command', () => {
+    const reference = { kind: 'order' as const, value: 'ORDER-123', sources: [source] };
+    const analysis = input([{ ...request, clientKey: 'later-data', references: [reference] }]);
+    const previewed = buildDemandRecord({ references: [reference] });
+    expect(demands.resolveDemands(analysis, customer, [previewed]).demands[0]).toMatchObject({
+      kind: 'resolved',
+      demandId: 'permanent-demand',
+      createDeal: true,
+    });
+    const withDeal = buildDemandRecord({ references: [reference], dealRef: { kind: 'deal', id: 77 } });
+    expect(demands.resolveDemands(analysis, customer, [withDeal]).demands[0]).not.toHaveProperty('createDeal');
+    expect(demands.resolveDemands(analysis, customer, [previewed], ['permanent-demand']).demands[0]).not.toHaveProperty(
+      'createDeal',
+    );
+  });
+
   it('associates later data in another conversation through a proven request reference', () => {
     const reference = { kind: 'order' as const, value: 'ORDER-123', sources: [source] };
     const result = demands.resolveDemands(

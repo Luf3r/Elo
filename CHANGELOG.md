@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.5.0` | `e5185bb` | `ccdd79a2-73de-45a3-a438-cbf6e080ee25` | 2026-12-08 | Organização vinculada à pessoa do contato entra como candidata a cliente e o submit orienta escolher a empresa; rollout 10/50/100% a partir do staging |
 | `0.4.1` | `916df2c` | `44d2c617-c78c-4ae4-8b6c-9c5184548dbd` | 2026-12-07 | Ids de mensagens do Chat fora de ordem em até 60 s deixam de derrubar a leitura (conversa 1358); rollout 10/50/100% a partir do staging |
 | `0.4.0` | `eee133e` | `a28e1e44-49a4-4bf2-b6c1-cf362e4b75c9` | 2026-12-07 | Inclui a `0.3.0`, nunca publicada sozinha: direção numérica das mensagens do Chat, leitura e transcrição de anexos, escopo das ambiguidades, abordagem `renewal`, contatos ignorados e encerramento de não clientes; rollout 10/50/100% a partir do staging |
 | `0.2.1` | `8e027f0` | `af5e44e5-5052-49ad-a8e6-bfe1eef83931` | 2026-11-20 | Atualização conjunta de `agents` 0.33.0 e do SDK do MCP 2.4.0, demais dependências e Actions v7; rollout 10/50/100% a partir do staging |
@@ -27,6 +28,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+- **Demanda analisada em preview ganha negócio em `apply`**: a análise em `preview` registra a demanda sem negócio. Quando a mesma conversa voltava em `apply`, o Elo reconhecia a demanda como existente, esperava o negócio dela no snapshot e mandava o plano para revisão com `DEAL_SNAPSHOT_MISMATCH`, sem criar nada (piloto da conversa 1589, depois do ensaio em preview). Agora a demanda conhecida que nunca teve negócio nem comando `deal:<demandId>` reservado gera o `create_deal`, com as mesmas regras de demanda nova (pedido explícito, funil, etapa). Demanda com negócio, ou com comando de negócio já reservado, continua exigindo o negócio no snapshot.
 
 - **`oauth:login -- --manage --reuse-client`**: faz o login de gestão no cliente OAuth da sessão de verificação, reaproveitando o `client_id` e a porta do callback local gravados em `.tooling/oauth-login-url.txt`, sem registrar outro cliente. Revisões e trabalhos pertencem ao cliente que os criou; sem essa opção, a sessão `--manage` (cliente novo) não via nem resolvia as revisões abertas pela sessão de preview. A URL gravada precisa ser deste servidor e ter callback `http://127.0.0.1:<porta>/callback`.
 

@@ -13,6 +13,8 @@ export function resolveDemands(
   input: AgentAnalysis,
   customer: CustomerResolution,
   existing: readonly DemandRecord[],
+  /** Demands whose deal creation was ever reserved; without a deal they may have effects, so never recreate. */
+  reservedDealDemandIds: readonly string[] = [],
 ): DemandResolution {
   const created: { demandId: string; references: NonNullable<DemandRecord['references']> }[] = [];
   const demands: DemandResolution['demands'] = input.demands.map((request) => {
@@ -56,6 +58,7 @@ export function resolveDemands(
         demandId: match.demandId,
         sourceRefs,
         reviewReasons: [],
+        ...(match.dealRef || reservedDealDemandIds.includes(match.demandId) ? {} : { createDeal: true as const }),
       };
     }
     if (!request.explicitRequest.value) return review('EXPLICIT_REQUEST_REQUIRED');

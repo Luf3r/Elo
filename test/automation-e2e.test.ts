@@ -651,6 +651,35 @@ describe('synthetic agent over an authenticated MCP SDK connection', () => {
     }
   });
 
+  it('creates the deal in apply for a demand first analysed in preview', async () => {
+    const f = await scenario({ mode: 'preview', nativePerson: true });
+    try {
+      const preview = await f.submit(scenarioAnalysis(f.work, 'person'));
+      expect(preview.state).toBe('ready');
+      const status = await f.tool<{ policyVersion: number }>('automation_get_status');
+      await f.tool('automation_update_policy', { expectedVersion: status.policyVersion, patch: { mode: 'apply' } });
+      // As in production, the preview work expired before the apply run started.
+      await runInDurableObject(f.env.AUTOMATION_STATE.get(accountState(f.env).id), (_instance, ctx) => {
+        ctx.storage.sql.exec('UPDATE work SET expires_at = 0');
+      });
+      const next = await f.tool<{ state: string; work: PreparedWork }>('automation_prepare_sync', {
+        requestId: 'apply-after-preview',
+        target: { kind: 'conversation', conversationId: 101 },
+        mode: 'apply',
+      });
+      expect(next.state).toBe('ready');
+      const plan = await f.submit(scenarioAnalysis(next.work, 'person'), next.work);
+      expect(plan.reviewReasons).toEqual([]);
+      expect(plan.state).toBe('ready');
+      expect(plan.orderedCommands.map((c) => c.kind)).toContain('create_deal');
+      expect(await f.apply(plan, 'apply-after-preview')).toMatchObject({ state: 'applied' });
+      expect(f.write.mock.calls.filter(([kind]) => kind === 'deal')).toHaveLength(1);
+      expect(f.network).not.toHaveBeenCalled();
+    } finally {
+      await f.client.close();
+    }
+  });
+
   it('keeps two independent explicit requests separate in the same conversation', async () => {
     const f = await scenario();
     try {

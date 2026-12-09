@@ -234,6 +234,8 @@ export const demandResolutionSchema = z.strictObject({
           demandId: key,
           sourceRefs: internalSources,
           reviewReasons: reasons,
+          /** Known demand that never had a deal nor a reserved deal command, e.g. one analysed in preview. */
+          createDeal: z.literal(true).optional(),
         }),
         z.strictObject({
           kind: z.literal('create'),

@@ -32,6 +32,7 @@ export function extractIdentityKeys(analysis: AgentAnalysis): string[] {
 /** Pure domain decision function executed inside the repository transaction for work resolution. */
 export function resolveWorkDecision(input: ResolveWorkTransactionInput): ResolutionBundle {
   const { rawAnalysis, analysis, candidates, catalog, basis, existingDemands, reservations, pendingReview } = input;
+  const reservedDealDemandIds = input.reservedDealDemandIds ?? [];
   let customer = resolveCustomer(analysis, candidates, catalog);
   if (pendingReview && canonical(rawAnalysis) !== canonical(applyReviewDecision(pendingReview.analysis, pendingReview)))
     throw Error('REVIEW_ANALYSIS_CHANGED');
@@ -58,7 +59,7 @@ export function resolveWorkDecision(input: ResolveWorkTransactionInput): Resolut
     else if (customer.kind === 'create' && reservations.some((row) => row.workId !== basis.lease.workId))
       customer = { kind: 'review', sourceRefs: customer.sourceRefs, reviewReasons: ['IDENTITY_CREATION_PENDING'] };
   }
-  const demands = resolveDemands(analysis, customer, existingDemands);
+  const demands = resolveDemands(analysis, customer, existingDemands, reservedDealDemandIds);
   if (pendingReview?.decision.kind === 'selectDemand' && customer.kind !== 'review') {
     const id = pendingReview.decision.demandId;
     const record = existingDemands.find((d) => d.demandId === id && d.state === 'open');
