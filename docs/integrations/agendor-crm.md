@@ -32,6 +32,7 @@ Contrato vigente e limites do adaptador `src/agendor/crm/`.
   - A API do Agendor CRM não oferece compare-and-swap (CAS) condicional; edições humanas ou externas entre o `GET` de verificação e o `POST`/`PUT` são mitigadas por rechecagem antes/depois, mas não são elimináveis no upstream.
   - Permanecem bloqueados por semântica de coleção não comprovada: escrita de `products_entities` (inclusive preços) e substituição em `PUT` de `customFields` e `assigned_users`.
   - `dealStage` em mudança de etapa representa a **sequência** da etapa, e `funnel` informa o ID inteiro do funil quando diferente do padrão.
+  - Na leitura (`GET /deals/{id}`), a etapa volta aninhada, `dealStage: { id, name, sequence, funnel: { id, name } }`, e o negócio não tem `funnel` no primeiro nível. A confirmação da mudança de etapa compara `dealStage.sequence` e `dealStage.funnel.id` com o que foi escrito, e a hidratação do negócio lê o funil de `dealStage.funnel`.
   - Status ganho/perdido não é exposto; exclusões e rotas arbitrárias não existem.
 
 ## Recursos documentados e ainda não usados
