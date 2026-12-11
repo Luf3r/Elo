@@ -321,7 +321,9 @@ export class ContextRepository {
     const operation = this.deps.getOperation(id);
     if (
       !operation ||
-      operation.status.state !== 'applied' ||
+      // Applied, review and expired direct operations cannot dispatch again, so they release the customer.
+      // `queued` and `uncertain` keep it: the queue still sends or reconciles them.
+      !['applied', 'review', 'authorization_expired'].includes(operation.status.state) ||
       !this.deps.getWorkflow(operation.input.basis.lease.workId)?.direct
     )
       return;

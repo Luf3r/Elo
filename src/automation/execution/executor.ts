@@ -116,7 +116,8 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
     if (ledger.operationId !== operation.operationId)
       return status(operation, deps, 'review', ['COMMAND_OWNED_BY_OTHER_OPERATION']);
     if (ledger.state === 'confirmed') continue;
-    if (ledger.state === 'review') return status(operation, deps, 'review', ['COMMAND_REQUIRES_REVIEW']);
+    if (ledger.state === 'review')
+      return status(operation, deps, 'review', ledger.neverSent ? ['COMMAND_NEVER_SENT'] : ['COMMAND_REQUIRES_REVIEW']);
     // sending can be a concurrent live call or a crash. Both are protected from
     // redispatch. Read-only reconciliation on a later delivery may resolve it.
     if (ledger.state === 'sending' && ledger.nextAttemptAt > Date.now())
@@ -168,9 +169,12 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
         receipt: receipt(sending, 'reserved'),
         retryAt: Date.now() + delay * 1000,
       });
-      return status(operation, deps, sending.attempts >= 5 ? 'review' : 'queued', [
-        sending.attempts >= 5 ? 'ATTEMPTS_EXHAUSTED' : 'UPSTREAM_RATE_LIMITED',
-      ]);
+      return status(
+        operation,
+        deps,
+        sending.attempts >= 5 ? 'review' : 'queued',
+        sending.attempts >= 5 ? ['ATTEMPTS_EXHAUSTED', 'COMMAND_NEVER_SENT'] : ['UPSTREAM_RATE_LIMITED'],
+      );
     }
     if (outcome.state !== 'confirmed') {
       await deps.repository.finishDispatch(command.commandKey, sending.token!, {

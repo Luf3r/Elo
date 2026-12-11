@@ -62,6 +62,7 @@ Autorizações operacionais (`AuthorizedPlan`) têm validade máxima de **5 minu
 - **Base de plano (`PlanBasis`)**: amarra o plano a `workId`, `snapshotVersion`, `contextVersion`, `catalogVersion`, `policyVersion` e `fence`. Qualquer atualização de contexto do cliente (inclusive por outra conversa), mudança de política, revisão ou edição humana observada no CRM invalida o plano.
 - **Idempotência por `requestId`**: reutilizar o mesmo `requestId` com payload, alvo, recorte, limites ou ator diferente é rejeitado com conflito (`IDEMPOTENCY_CONFLICT` / HTTP 409). Repetir exatamente o mesmo pedido devolve/recupera a operação ou lease existente sem gerar escrita duplicada.
 - **Ledger de comandos e tombstones**: cada comando reservado grava token durável de envio antes da chamada mutável no CRM. Resultado desconhecido ou reserva abandonada (> 30 s) permanece `uncertain` e permite apenas reconciliação por `GET`, nunca outro `POST`. `execution_tombstones` sobrevivem à limpeza de retenção de 90 dias.
+- **Comando nunca enviado**: um comando só volta ao estado `retry` depois de uma recusa conhecida antes do envio (orçamento compartilhado ou `429`). Se esgota as 5 tentativas a partir desse estado, o ledger grava `neverSent` e a operação informa `COMMAND_NEVER_SENT`. A reconciliação não procura efeito no CRM para esse comando, e repetir a escrita com outro `requestId` não pode duplicar o registro.
 
 ## Registros tratados como evidência não confiável
 
