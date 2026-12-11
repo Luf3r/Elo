@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.6.2` | `a1dbfe3` | `52ada45d-c4d8-4f25-ae4f-3f0276981113` | 2026-12-11 | `test:contract` e `verify:mcp` voltam a funcionar contra a produção, comandos recusados antes do envio informam `COMMAND_NEVER_SENT`; rollout 50/100% a partir do staging |
 | `0.6.1` | `8ea6c6e` | `bd2fef54-1d1b-46b9-aad7-59519832795d` | 2026-12-10 | Leituras e escritas diretas do MCP esperam pelo orçamento compartilhado, `retryAfterSeconds` nos erros e `crm_update_*` enfileirados respondem `queued`; rollout 10/50/100% a partir do staging |
 | `0.6.0` | `d1a3a2f` | `39172883-1e04-4e3b-9234-89a1442fe017` | 2026-12-10 | `automation_reconcile_operation` e hidratação do negócio pelo recibo de criação; rollout 10/50/100% a partir do staging |
 | `0.5.2` | `e698703` | `9f040467-18f7-43ed-82c1-bd565c86b435` | 2026-12-08 | Etapa do negócio lida no formato aninhado do Agendor, na confirmação da mudança de etapa e na hidratação; rollout 10/50/100% a partir do staging |
@@ -32,6 +33,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+## [0.6.3] — 2026-12-11
 
 - **`crm_retry_operation`** (nova ferramenta, `crm:create`, `crm:enrich` ou `crm:write`): retoma uma escrita direta (`crm_create_*`, `crm_enrich_*`, `crm_update_*`) parada em `review` ou `authorization_expired`, com o mesmo `operationId`, comando e `requestId`. Em 2026-12-11, 3 de 11 criações de negócio (propostas 1582, 1679 e 1722) esgotaram as tentativas antes da 0.6.2 e ficaram em `review` com `ATTEMPTS_EXHAUSTED`, sem a marcação `COMMAND_NEVER_SENT`. Repetir o pedido devolvia a operação parada, e `automation_reconcile_operation` só lê, então não havia como terminá-las. A ferramenta só reenvia quando prova que nenhuma tentativa anterior chegou ao CRM:
   - o ledger mostra que o comando nunca foi enviado;
