@@ -116,6 +116,7 @@ export function createCrmMutationClient(deps: CrmMutationDependencies): CrmMutat
           state: 'rejected',
           code: safe.code,
           ...(safe.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: safe.retryAfterSeconds }),
+          ...(safe.requiredFields?.length ? { requiredFields: safe.requiredFields } : {}),
         };
       }
       return { state: 'uncertain', reason: safe.code };

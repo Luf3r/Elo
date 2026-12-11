@@ -2,7 +2,7 @@
 
 > Arquivo gerado automaticamente por `npm run docs:tools` (`scripts/docs-tools.ts`) a partir de `tools/list` real do servidor (`createServer` com `env` sintético CRM + Chat configurados). Não edite manualmente.
 
-Total de ferramentas registradas com CRM e Chat configurados: **47** (sem segredos CRM/Chat: **1**; apenas CRM: **24**; apenas Chat: **9**).
+Total de ferramentas registradas com CRM e Chat configurados: **48** (sem segredos CRM/Chat: **1**; apenas CRM: **25**; apenas Chat: **9**).
 
 | Ferramenta | Leitura/Escrita | Escopos (`_meta.securitySchemes`) | Condição de disponibilidade | Anotações MCP |
 |---|---|---|---|---|
@@ -19,6 +19,7 @@ Total de ferramentas registradas com CRM e Chat configurados: **47** (sem segred
 | `crm_get_configuration` | Leitura | `crm:read` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=true, destructive=false, idempotent=true, openWorld=true` |
 | `crm_update_deal` | Escrita | `crm:write` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_update_deal_stage` | Escrita | `crm:write` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
+| `crm_update_deal_status` | Escrita | `crm:write` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_update_person` | Escrita | `crm:write` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_update_organization` | Escrita | `crm:write` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_create_organization` | Escrita | `crm:create` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |

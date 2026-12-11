@@ -97,6 +97,30 @@ export function matchesStage(record: unknown, desired: Record<string, unknown>):
       (typeof desired.funnel === 'number' && object(stage.funnel)?.id === desired.funnel))
   );
 }
+const DEAL_STATUS_IDS = { ongoing: 1, won: 2, lost: 3 } as const;
+/**
+ * Agendor writes a status as `dealStatusText` and reads it back as `dealStatus: { id }` (1 ongoing,
+ * 2 won, 3 lost), with `wonAt`/`lostAt` stamped by Agendor, `lossReason: { id, description }` and
+ * `endTime` at the start of the closing day. Only that read shape confirms the change.
+ */
+export function matchesStatus(record: unknown, desired: Record<string, unknown>): boolean {
+  const read = object(record);
+  const status = desired.status as keyof typeof DEAL_STATUS_IDS | undefined;
+  if (!read || !status || !(status in DEAL_STATUS_IDS)) return false;
+  if (object(read.dealStatus)?.id !== DEAL_STATUS_IDS[status]) return false;
+  const stamped = (value: unknown) => typeof value === 'string' && ISO_DATE_TIME.test(value);
+  if (status === 'won' && !stamped(read.wonAt)) return false;
+  if (status === 'lost' && !stamped(read.lostAt)) return false;
+  const loss = object(desired.lossReason);
+  if (loss) {
+    const readLoss = object(read.lossReason);
+    if (readLoss?.id !== loss.id) return false;
+    if (loss.description !== undefined && readLoss?.description !== loss.description) return false;
+  }
+  if (typeof desired.endDate === 'string')
+    return typeof read.endTime === 'string' && read.endTime.slice(0, 10) === desired.endDate;
+  return true;
+}
 export async function readRef(
   ref: CrmMutationRef,
   reads: ReconciliationReads,
@@ -137,7 +161,9 @@ export async function checkedReceipt(
   const matches =
     ledger.command.kind === 'change_stage' || ledger.command.kind === 'legacy_update_stage'
       ? matchesStage(record, desired)
-      : matchesFields(record, desired);
+      : ledger.command.kind === 'legacy_update_status'
+        ? matchesStatus(record, desired)
+        : matchesFields(record, desired);
   if (data?.id !== ref.id || !matches) return;
   return {
     operationId: ledger.operationId,

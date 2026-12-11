@@ -17,6 +17,7 @@ const names = [
   'crm_list_tasks',
   'crm_update_deal',
   'crm_update_deal_stage',
+  'crm_update_deal_status',
   'crm_update_person',
   'crm_update_organization',
 ];
@@ -103,7 +104,7 @@ describe('CRM tool boundary', () => {
     const env = testEnv();
     const { data } = await callTool('crm_update_deal', { id: 42, patch: { title: 'Renewal' } }, env, ['crm:write']);
     expect(data.result?.isError).not.toBe(true);
-    expect(readToolJson(data)).toEqual({ id: 42, updatedFields: ['title'] });
+    expect(readToolJson(data)).toMatchObject({ id: 42, updatedFields: ['title'], state: 'applied' });
     expect(JSON.stringify(data)).not.toContain('private text');
     expect(budgetMock(env)).toHaveBeenCalledTimes(2);
   });

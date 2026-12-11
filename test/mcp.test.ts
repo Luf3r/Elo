@@ -8,7 +8,7 @@ import { testEnv } from './helpers';
 describe('Streamable HTTP MCP', () => {
   it.each([
     ['without CRM or Chat', { AGENDOR_CRM_TOKEN: '', AGENDOR_CHAT_TOKEN: '', AGENDOR_CHAT_ACCOUNT_ID: '' }, 1],
-    ['with CRM only', { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: '', AGENDOR_CHAT_ACCOUNT_ID: '' }, 24],
+    ['with CRM only', { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: '', AGENDOR_CHAT_ACCOUNT_ID: '' }, 25],
     [
       'with Chat only',
       { AGENDOR_CRM_TOKEN: '', AGENDOR_CHAT_TOKEN: 'unit-chat-token', AGENDOR_CHAT_ACCOUNT_ID: '7001' },
@@ -17,7 +17,7 @@ describe('Streamable HTTP MCP', () => {
     [
       'with CRM and Chat',
       { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: 'unit-chat-token', AGENDOR_CHAT_ACCOUNT_ID: '7001' },
-      47,
+      48,
     ],
   ] as const)('lists the configured tool set %s', async (_description, overrides, count) => {
     const { data, response } = await rpc<ToolListResult>('tools/list', {}, testEnv(overrides));

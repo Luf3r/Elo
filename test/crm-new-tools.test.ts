@@ -98,7 +98,7 @@ describe('direct coordinated CRM tools', () => {
       'crm:write',
     ]);
     expect(data.result?.isError).not.toBe(true);
-    expect(readToolJson(data)).toEqual({ id: 42, updatedFields: ['title'] });
+    expect(readToolJson(data)).toMatchObject({ id: 42, updatedFields: ['title'], state: 'applied' });
     expect(fetch.mock.calls.map(([r]) => r.method)).toEqual(['PUT', 'GET']);
   });
   it('releases a confirmed direct target for the next explicit update', async () => {
