@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.5.2` | `e698703` | `9f040467-18f7-43ed-82c1-bd565c86b435` | 2026-12-08 | Etapa do negócio lida no formato aninhado do Agendor, na confirmação da mudança de etapa e na hidratação; rollout 10/50/100% a partir do staging |
 | `0.5.1` | `762025c` | `7bf20dcc-ddcb-4347-b250-58dcfd6aae68` | 2026-12-08 | Demanda analisada em preview ganha negócio em `apply` e `oauth:login --manage --reuse-client`; rollout 10/50/100% a partir do staging |
 | `0.5.0` | `e5185bb` | `ccdd79a2-73de-45a3-a438-cbf6e080ee25` | 2026-12-08 | Organização vinculada à pessoa do contato entra como candidata a cliente e o submit orienta escolher a empresa; rollout 10/50/100% a partir do staging |
 | `0.4.1` | `916df2c` | `44d2c617-c78c-4ae4-8b6c-9c5184548dbd` | 2026-12-07 | Ids de mensagens do Chat fora de ordem em até 60 s deixam de derrubar a leitura (conversa 1358); rollout 10/50/100% a partir do staging |
@@ -29,6 +30,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+## [0.6.0] — 2026-12-10
 
 - **`automation_reconcile_operation`** (nova ferramenta, `automation:manage`, `chat:read`, `crm:read`): reverifica só por leitura uma operação em `review` do mesmo ator, sem enviar escrita ao CRM. Só os comandos já enviados são conferidos. Com todos comprovados, a operação vira `applied`, a revisão da operação é fechada, a auditoria registra `operation_reconciled` e o contexto é publicado (`contextPublished` informa se foi). Antes, uma operação em revisão não tinha caminho de volta: no piloto da conversa 1589, a mudança de etapa feita com sucesso ficou em revisão pelo bug de leitura corrigido na 0.5.2, e o cliente parou de avançar.
 - **Hidratação do negócio pelo recibo de criação**: a preparação passa a ler o negócio de uma demanda sem `dealRef` quando o comando `deal:<demandId>` está confirmado com referência ao CRM. Antes, se a operação que criou o negócio terminasse em revisão, o contexto não era publicado, a demanda não recebia `dealRef` e o ciclo seguinte parava em `DEAL_SNAPSHOT_MISMATCH`.
