@@ -55,9 +55,9 @@ export interface AgendorCrmClient {
   searchPeople(input: SearchPeopleInput): Promise<PagedResult<unknown>>;
   getPerson(id: number, options?: CustomFieldOptions): Promise<unknown>;
   searchOrganizations(input: SearchOrganizationsInput): Promise<PagedResult<unknown>>;
-  getOrganization(id: number): Promise<unknown>;
+  getOrganization(id: number, options?: CustomFieldOptions): Promise<unknown>;
   searchDeals(input: SearchDealsInput): Promise<PagedResult<unknown>>;
-  getDeal(id: number): Promise<unknown>;
+  getDeal(id: number, options?: CustomFieldOptions): Promise<unknown>;
   listTasks(input: ListTasksInput): Promise<PagedResult<unknown>>;
   getTask(id: number): Promise<unknown>;
   getConfiguration(input: ConfigurationInput): Promise<CatalogPage>;

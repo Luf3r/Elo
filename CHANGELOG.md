@@ -35,6 +35,20 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 - **`test:contract` volta a chamar o Agendor**: os testes de contrato do CRM e do Chat criavam o cliente sem o binding `AUTOMATION_STATE` e falhavam todos com `Shared request budget unavailable.` antes de qualquer requisição. Agora recebem o binding do Worker de teste e aguardam o orçamento compartilhado como as leituras interativas do MCP (`INTERACTIVE_BUDGET_MAX_WAIT_MS`), em vez de falhar quando a janela de 4 reservas a cada `10 s` se esgota. Nenhum código de `src/` mudou.
 - **`verify:mcp` aceita `automation_reconcile_operation`**: a ferramenta publicada na `0.6.0` não estava na lista de ferramentas conhecidas do script, que falhava com `Unexpected MCP tool is exposed.` contra a produção. Um teste em `test/docs-tools.test.mjs` passa a exigir que toda ferramenta de [docs/tools.md](docs/tools.md) esteja nessa lista.
 
+- **Confirmação de escrita pelo formato real do Agendor**: a conferência por `GET` depois de uma escrita (e a reconciliação) comparava cada campo enviado com o campo de mesmo nome na leitura, mas o Agendor V3 devolve outro formato. Por isso escritas aplicadas no CRM ficavam `uncertain` e depois em revisão com `UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN`, e `automation_reconcile_operation` também não conseguia encerrá-las. Isso foi visto em 2026-12-11 em 4 negócios criados por `crm_create_deal` com `ownerUser`. A comparação agora reconhece:
+  - em negócios, `ownerUser` lido como `owner.id`;
+  - em tarefas, `due_date`/`assigned_users` lidos como `dueDate`/`assignedUsers[].id`, e `type` lido como rótulo (`WhatsApp`, `Reunião`);
+  - em empresas e pessoas, `address` lido com chaves camelCase;
+  - datas com fuso comparadas pelo instante, não pelo texto;
+  - `customFields` lidos com `withCustomFields=true` e comparados pela chave do campo;
+  - `crm_update_deal_stage` comparado pela sequência da etapa (antes, pelo ID da etapa, o que nunca coincidia).
+  Campos que o Agendor não devolve no mesmo valor continuam sem confirmar a escrita, por exemplo `address.city` (lido como nome) e campos personalizados identificados por ID numérico.
+- **`crm_get_task` volta a funcionar**: o cliente esperava a tarefa dentro de `task_entity`, como diz a documentação da API, mas o Agendor V3 responde `{ data: tarefa }`. Toda leitura falhava com `UPSTREAM_INVALID_RESPONSE`, e por isso nenhuma criação ou atualização de tarefa era confirmada. Os dois formatos passam a ser aceitos.
+- **Erros de estado deixam de aparecer como indisponibilidade**: recusas internas do Durable Object chegavam ao cliente MCP como `UPSTREAM_UNAVAILABLE` `503` "Service temporarily unavailable.", com `retryable: true`. Em 2026-12-11, criações de negócio para uma empresa que já tinha outra operação em andamento receberam esse erro repetidamente. Agora o código corresponde à causa:
+  - `WORK_BUSY` (outra operação segura o mesmo cliente) vira `CONFLICT` `409`, com nova tentativa permitida;
+  - `IDEMPOTENCY_CONFLICT` vira `CONFLICT` `409`, sem nova tentativa;
+  - `AUTHORIZATION_EXPIRED` vira `WORK_STALE` `409`, sem nova tentativa.
+
 ## [0.6.1] — 2026-12-10
 
 - **Leituras interativas esperam pelo orçamento compartilhado**: as ferramentas MCP de leitura do CRM (`crm_get_*`, `crm_search_*`, `crm_list_tasks`, `crm_find_person_by_email`, `crm_get_configuration`) e do Chat (`chat_*`) passam a aguardar o `retryAt` devolvido pelo gate do DO, até uma janela de `10 s` e no máximo 4 novas tentativas, em vez de falhar na hora com `UPSTREAM_RATE_LIMITED` (HTTP `429`). Num teste no MCP de produção em 2026-12-10, 6 leituras de CRM em paralelo resultaram em 4 sucessos e 2 erros `429` do próprio orçamento (`4` reservas a cada `10 s` por produto), não do Agendor. O mesmo teste mostrou listagens do Chat encerrando com cobertura parcial (`read_deferred`). O limite de 4 reservas não mudou; tentativas rejeitadas continuam sem consumir reserva. Preparação, discovery e fila mantêm o comportamento anterior (`deferred` com `retryAt` ou reagendamento).
