@@ -116,7 +116,7 @@ export function createAgendorCrmClient(
       const validId = parseInput(positiveId, id);
       const result = taskDetailEnvelope.safeParse(await get(`/tasks/${validId}`));
       if (!result.success) throw new SafeError('UPSTREAM_INVALID_RESPONSE', 'Invalid upstream task record.', false);
-      return result.data.task_entity;
+      return 'data' in result.data ? result.data.data : result.data.task_entity;
     },
     async getConfiguration(input) {
       const v = parseConfiguration(input);
@@ -158,7 +158,7 @@ export function createAgendorCrmClient(
         updatedAtLt: v.updatedAtLt,
       });
     },
-    getOrganization: (id) => detail('/organizations', id),
+    getOrganization: (id, options = {}) => detail('/organizations', id, parseInput(personOptionsInput, options)),
     async searchDeals(input) {
       const v = parseInput(dealsInput, input);
       return list('/deals', v, {
@@ -182,7 +182,7 @@ export function createAgendorCrmClient(
         endAtLt: v.endAtLt,
       });
     },
-    getDeal: (id) => detail('/deals', id),
+    getDeal: (id, options = {}) => detail('/deals', id, parseInput(personOptionsInput, options)),
     updateDeal: (id, fields) => {
       const validId = parseInput(updateIdInput.shape.id, id);
       return update(`/deals/${validId}`, validId, fields, updateDealInput);

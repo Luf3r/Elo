@@ -2,6 +2,7 @@ import type { AgendorCrmClient, CrmMutationRef } from '../../agendor/crm/types';
 import type { MutationCommand, OperationReceipt, ReconciliationResult } from '../types';
 import type { AsyncRepository, ExecutionCommand } from '../operations';
 import { canonical } from '../operations';
+import { readBackView } from './read-back';
 
 export type ReconciliationReads = Pick<AgendorCrmClient, 'getOrganization' | 'getPerson' | 'getDeal' | 'getTask'> &
   Partial<Pick<AgendorCrmClient, 'searchOrganizations' | 'searchPeople' | 'searchDeals' | 'listTasks'>>;
@@ -41,40 +42,74 @@ function object(value: unknown): Record<string, unknown> | undefined {
     ? (value as Record<string, unknown>)
     : undefined;
 }
-/** Compare requested fields only. Unknown/missing fields are never confirmation. */
-export function matchesFields(record: unknown, desired: Record<string, unknown>): boolean {
-  const actual = object(record);
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+function sameInstant(value: unknown, expected: string): boolean {
+  return typeof value === 'string' && ISO_DATE_TIME.test(value) && Date.parse(value) === Date.parse(expected);
+}
+function sortedIds(value: unknown): string | undefined {
+  return Array.isArray(value) && value.every((v) => typeof v === 'number')
+    ? canonical([...value].sort((a, b) => a - b))
+    : undefined;
+}
+/** Custom fields are written as `[{ id, value }]` and read (with `withCustomFields`) as `{ [key]: value }`. */
+function customFieldsMatch(value: unknown, expected: unknown[]): boolean {
+  const read = object(value);
+  if (!read) return canonical(value) === canonical(expected);
+  return expected.every((entry) => {
+    const field = object(entry);
+    return (
+      typeof field?.id === 'string' &&
+      Object.hasOwn(read, field.id) &&
+      canonical(read[field.id]) === canonical(field.value)
+    );
+  });
+}
+function fieldsMatch(actual: Record<string, unknown> | undefined, desired: Record<string, unknown>): boolean {
   if (!actual) return false;
   return Object.entries(desired)
     .filter(([key]) => key !== 'checkRequiredFields')
     .every(([key, expected]) => {
       const value = actual[key];
-      if (object(expected)) return matchesFields(value, expected as Record<string, unknown>);
+      if (key === 'customFields' && Array.isArray(expected)) return customFieldsMatch(value, expected);
+      if (object(expected)) return fieldsMatch(object(value), expected as Record<string, unknown>);
       if (typeof expected === 'number' && object(value)?.id === expected) return true;
+      if (typeof expected === 'string' && ISO_DATE_TIME.test(expected)) return sameInstant(value, expected);
+      const ids = sortedIds(expected);
+      if (ids !== undefined && Array.isArray(value)) return sortedIds(value) === ids;
       return canonical(value) === canonical(expected);
     });
+}
+/** Compare requested fields only, against the Agendor read shape. Unknown/missing fields are never confirmation. */
+export function matchesFields(record: unknown, desired: Record<string, unknown>): boolean {
+  return fieldsMatch(object(readBackView(record)), desired);
 }
 /**
  * Agendor writes a stage as `{ funnel, dealStage }` (funnel id and stage sequence) but reads it back
  * nested as `dealStage: { id, sequence, funnel: { id } }`. Only that read shape confirms the change.
+ * Without a funnel, Agendor moves the deal inside its current funnel, so only the sequence is checked.
  */
 export function matchesStage(record: unknown, desired: Record<string, unknown>): boolean {
   const stage = object(object(record)?.dealStage);
   return (
-    typeof desired.funnel === 'number' &&
     typeof desired.dealStage === 'number' &&
     stage?.sequence === desired.dealStage &&
-    object(stage.funnel)?.id === desired.funnel
+    (desired.funnel === undefined ||
+      (typeof desired.funnel === 'number' && object(stage.funnel)?.id === desired.funnel))
   );
 }
-export async function readRef(ref: CrmMutationRef, reads: ReconciliationReads): Promise<unknown> {
+export async function readRef(
+  ref: CrmMutationRef,
+  reads: ReconciliationReads,
+  options: { withCustomFields?: boolean } = {},
+): Promise<unknown> {
+  const custom = options.withCustomFields ? [{ withCustomFields: true }] : [];
   switch (ref.kind) {
     case 'organization':
-      return reads.getOrganization(ref.id);
+      return reads.getOrganization(ref.id, ...custom);
     case 'person':
-      return reads.getPerson(ref.id);
+      return reads.getPerson(ref.id, ...custom);
     case 'deal':
-      return reads.getDeal(ref.id);
+      return reads.getDeal(ref.id, ...custom);
     case 'task':
       return reads.getTask(ref.id);
   }
@@ -96,11 +131,13 @@ export async function checkedReceipt(
           ? 'task'
           : ledger.command.kind.split('_')[1];
   if (ref.kind !== expectedKind) return;
-  const record = await readRef(ref, deps.reads);
-  const data = object(record);
   const desired = await desiredFields(ledger.command, ledger.operationId, deps.repository);
+  const record = await readRef(ref, deps.reads, { withCustomFields: desired.customFields !== undefined });
+  const data = object(record);
   const matches =
-    ledger.command.kind === 'change_stage' ? matchesStage(record, desired) : matchesFields(record, desired);
+    ledger.command.kind === 'change_stage' || ledger.command.kind === 'legacy_update_stage'
+      ? matchesStage(record, desired)
+      : matchesFields(record, desired);
   if (data?.id !== ref.id || !matches) return;
   return {
     operationId: ledger.operationId,

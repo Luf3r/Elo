@@ -165,4 +165,5 @@ export const configurationInput = z
 export function parseConfiguration(value: unknown): ConfigurationInput & { page: number; perPage: number } {
   return parseInput(configurationInput, value) as ConfigurationInput & { page: number; perPage: number };
 }
-export const taskDetailEnvelope = z.object({ task_entity: recordSchema });
+// Agendor V3 answers `{ data: task }`; the OpenAPI document describes `{ task_entity: task }`.
+export const taskDetailEnvelope = z.union([z.object({ data: recordSchema }), z.object({ task_entity: recordSchema })]);
