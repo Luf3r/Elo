@@ -78,6 +78,19 @@ describe('CRM request contract', () => {
     await client().getDeal(7);
     expect(fetch.mock.calls[1]![0].url).toBe('https://api.agendor.com.br/v3/deals/7');
   });
+  it('reads a task from the `data` envelope Agendor V3 actually returns', async () => {
+    mockFetch({ data: { id: 9, text: 'Synthetic task', dueDate: '2026-11-21T12:06:00.000Z' } });
+    expect(await client().getTask(9)).toEqual({ id: 9, text: 'Synthetic task', dueDate: '2026-11-21T12:06:00.000Z' });
+  });
+  it('asks for custom fields on organization and deal details only when requested', async () => {
+    const fetch = mockFetch({ data: { id: 7 } });
+    await client().getOrganization(7, { withCustomFields: true });
+    await client().getDeal(7, { withCustomFields: true });
+    expect(fetch.mock.calls.map(([request]) => request.url)).toEqual([
+      'https://api.agendor.com.br/v3/organizations/7?withCustomFields=true',
+      'https://api.agendor.com.br/v3/deals/7?withCustomFields=true',
+    ]);
+  });
   it('rejects invalid IDs, ambiguous filters, status and pagination before fetching', async () => {
     const fetch = mockFetch();
     await expect(client().getDeal(-1)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
