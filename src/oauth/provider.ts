@@ -55,7 +55,7 @@ export const oauthOptions: OAuthProviderOptions<Env> = {
                     'WWW-Authenticate': `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`,
                   }
                 : {}),
-              ...(safe.status === 429 ? { 'Retry-After': '10' } : {}),
+              ...(safe.status === 429 ? { 'Retry-After': String(safe.retryAfterSeconds ?? 10) } : {}),
             },
           },
         );

@@ -5,7 +5,7 @@ import { requireScope } from '../../auth';
 import { ALLOWED_INBOX_IDS } from '../../app/config/tenant';
 import { throwIfCancelled } from '../../shared/cancellation';
 import { recordAttachmentDelivery } from '../../automation/attachment-delivery';
-import { createAgendorChatClient } from '../../automation/clients';
+import { createAgendorChatClient, INTERACTIVE_BUDGET_MAX_WAIT_MS } from '../../automation/clients';
 import {
   chatConversationIdInput,
   chatConversationPageInput,
@@ -34,7 +34,9 @@ async function execute(
     const signals = [toolSignal, requestSignal].filter((value): value is AbortSignal => value !== undefined);
     const signal = signals.length ? AbortSignal.any(signals) : undefined;
     throwIfCancelled(signal);
-    const value = await operation(createAgendorChatClient(env, { signal }));
+    const value = await operation(
+      createAgendorChatClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS }),
+    );
     if (!attachment) return jsonToolResult(value);
     const { data, text, resource, ...metadata } = value as AttachmentResult;
     const result = {

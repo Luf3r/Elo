@@ -3,7 +3,7 @@ import type { AuthContext } from '../../auth';
 import { requireScope } from '../../auth';
 import { jsonToolResult, errorToolResult } from '../result';
 import { throwIfCancelled } from '../../shared/cancellation';
-import { createAgendorCrmClient } from '../../automation/clients';
+import { createAgendorCrmClient, INTERACTIVE_BUDGET_MAX_WAIT_MS } from '../../automation/clients';
 import type { AgendorCrmClient } from '../../agendor/crm/types';
 import { executeDirectCommand, type DirectToolName } from '../../automation/direct';
 import { SafeError } from '../../shared/errors';
@@ -34,6 +34,16 @@ export async function executeCoordinatedWrite(
     const signal = signals.length ? AbortSignal.any(signals) : undefined;
     const result = await executeDirectCommand(env, auth, name, { id, patch, requestId: crypto.randomUUID() }, signal);
     const receipt = result.receipts[0];
+    // Queued means the write was never sent (shared budget or retry delay); the queue
+    // applies it later with the same command, so repeating it would only duplicate work.
+    if (result.state === 'queued')
+      return jsonToolResult({
+        id,
+        updatedFields: Object.keys(patch),
+        state: 'queued',
+        operationId: result.operationId,
+        message: 'Update queued by the shared request budget and will be applied automatically. Do not repeat it.',
+      });
     if (result.state !== 'applied' || receipt?.state !== 'confirmed' || receipt.crmRef?.id !== id)
       throw new SafeError(
         'UPSTREAM_UNAVAILABLE',
@@ -59,7 +69,9 @@ export async function executeRead(
   try {
     requireScope(auth, 'crm:read');
     throwIfCancelled(signal);
-    return jsonToolResult(await read(createAgendorCrmClient(env, { signal })));
+    return jsonToolResult(
+      await read(createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS })),
+    );
   } catch (error) {
     return errorToolResult(error);
   }

@@ -11,7 +11,7 @@ Contrato vigente e limites do adaptador `src/agendor/chat/`.
 
 - **Origem fixa**: `https://chat.agendor.com.br/api/v1`, autenticada via header `api_access_token` (`AGENDOR_CHAT_TOKEN`) e conta numérica fixa `AGENDOR_CHAT_ACCOUNT_ID` (`7001`).
 - **Escopo único**: todas as ferramentas Chat exigem `chat:read`. Não existem ferramentas ou rotas de envio de mensagens, atribuição de atendente ou alteração de status de conversa.
-- **Orçamento**: toda chamada consome reserva prévia no gate compartilhado do DO `AutomationAccount` (`4` requisições por janela móvel de `10.000 ms` para o produto `chat`).
+- **Orçamento**: toda chamada consome reserva prévia no gate compartilhado do DO `AutomationAccount` (`4` requisições por janela móvel de `10.000 ms` para o produto `chat`). As ferramentas MCP `chat_*` aguardam o `retryAt` do gate por até `10 s` antes de responder `UPSTREAM_RATE_LIMITED`; o erro informa `retryAfterSeconds`.
 
 ## Rotas e cobertura de paginação
 

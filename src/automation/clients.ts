@@ -14,20 +14,43 @@ import type { AgendorCrmClient, CrmMutationClient } from '../agendor/crm/types';
 import type { InboxGuard } from '../agendor/ports';
 import { assertInboxAllowed, isInboxAllowed } from '../domain/inbox-policy';
 import type { Env } from '../env';
-import { createBudgetGate } from './state/budget';
+import {
+  createBudgetGate,
+  createWaitingBudgetGate,
+  DIRECT_WRITE_BUDGET_MAX_WAIT_MS,
+  INTERACTIVE_BUDGET_MAX_WAIT_MS,
+} from './state/budget';
 
-export { createConversationReader };
+export { createConversationReader, DIRECT_WRITE_BUDGET_MAX_WAIT_MS, INTERACTIVE_BUDGET_MAX_WAIT_MS };
+
+/** budgetWaitMs > 0 waits up to that long for shared credit before failing (interactive MCP reads). */
+interface BudgetWaitOption {
+  budgetWaitMs?: number;
+}
 
 export type AutomationChatClientOptions = Omit<ChatClientOptions, 'budgetGate' | 'inboxGuard'> &
-  Partial<Pick<ChatClientOptions, 'budgetGate' | 'inboxGuard'>>;
+  Partial<Pick<ChatClientOptions, 'budgetGate' | 'inboxGuard'>> &
+  BudgetWaitOption;
 
 export type AutomationCrmClientOptions = Omit<CrmClientOptions, 'budgetGate'> &
-  Partial<Pick<CrmClientOptions, 'budgetGate'>>;
+  Partial<Pick<CrmClientOptions, 'budgetGate'>> &
+  BudgetWaitOption;
+
+function sharedGate(
+  env: Partial<Pick<Env, 'AUTOMATION_STATE'>>,
+  product: 'crm' | 'chat',
+  options: BudgetWaitOption & { signal?: AbortSignal },
+) {
+  const gate = createBudgetGate(env, product);
+  return options.budgetWaitMs && options.budgetWaitMs > 0
+    ? createWaitingBudgetGate(gate, { maxWaitMs: options.budgetWaitMs, signal: options.signal })
+    : gate;
+}
 
 export type AutomationCrmMutationDependencies = Omit<CrmMutationDependencies, 'env' | 'budgetGate'> & {
   env: Pick<Env, 'AGENDOR_CRM_TOKEN'> & Partial<Pick<Env, 'AUTOMATION_STATE'>>;
   budgetGate?: CrmMutationDependencies['budgetGate'];
-};
+} & BudgetWaitOption;
 
 export function createInboxGuard(policy?: { allowedInboxIds: readonly number[] }): InboxGuard {
   return {
@@ -40,9 +63,10 @@ export function createAgendorChatClient(
   env: Pick<Env, 'AGENDOR_CHAT_TOKEN' | 'AGENDOR_CHAT_ACCOUNT_ID'> & Partial<Pick<Env, 'AUTOMATION_STATE'>>,
   options: AutomationChatClientOptions = {},
 ) {
+  const { budgetWaitMs, ...adapterOptions } = options;
   return createChatAdapter(env, {
-    ...options,
-    budgetGate: options.budgetGate ?? createBudgetGate(env, 'chat'),
+    ...adapterOptions,
+    budgetGate: options.budgetGate ?? sharedGate(env, 'chat', { budgetWaitMs, signal: options.signal }),
     inboxGuard: options.inboxGuard ?? createInboxGuard(),
   });
 }
@@ -51,16 +75,18 @@ export function createAgendorCrmClient(
   env: Pick<Env, 'AGENDOR_CRM_TOKEN'> & Partial<Pick<Env, 'AUTOMATION_STATE'>>,
   options: AutomationCrmClientOptions = {},
 ): AgendorCrmClient {
+  const { budgetWaitMs, ...adapterOptions } = options;
   return createCrmAdapter(env, {
-    ...options,
-    budgetGate: options.budgetGate ?? createBudgetGate(env, 'crm'),
+    ...adapterOptions,
+    budgetGate: options.budgetGate ?? sharedGate(env, 'crm', { budgetWaitMs, signal: options.signal }),
   });
 }
 
 export function createCrmMutationClient(deps: AutomationCrmMutationDependencies): CrmMutationClient {
+  const { budgetWaitMs, ...adapterDeps } = deps;
   return createCrmMutationAdapter({
-    ...deps,
-    budgetGate: deps.budgetGate ?? createBudgetGate(deps.env, 'crm'),
+    ...adapterDeps,
+    budgetGate: deps.budgetGate ?? sharedGate(deps.env, 'crm', { budgetWaitMs, signal: deps.signal }),
   });
 }
 

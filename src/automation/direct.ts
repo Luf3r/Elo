@@ -4,7 +4,12 @@ import { requireCapabilities, type AuthContext } from '../auth';
 import { TENANT_ACCOUNT_KEY } from '../app/config/tenant';
 import { SafeError } from '../shared/errors';
 import { throwIfCancelled } from '../shared/cancellation';
-import { createAgendorCrmClient, createCrmMutationClient } from './clients';
+import {
+  createAgendorCrmClient,
+  createCrmMutationClient,
+  DIRECT_WRITE_BUDGET_MAX_WAIT_MS,
+  INTERACTIVE_BUDGET_MAX_WAIT_MS,
+} from './clients';
 import { createCatalogSnapshot } from '../agendor/crm/catalog';
 import * as mutation from '../agendor/crm/mutation-schemas';
 import {
@@ -134,20 +139,22 @@ export async function executeDirectCommand(
     payloadDigest: digest,
   });
   const crm = createAgendorCrmClient(env, { signal });
+  // Catalog reads run before any command is claimed, so they can wait a full window.
+  const catalogReads = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
   let catalog: CatalogSnapshot = createCatalogSnapshot({ accountId: TENANT_ACCOUNT_KEY, pages: [] });
   // Basic direct/legacy patches need no catalog traversal. Dynamic field and
   // owner/assignee/product references require their exact catalog sections.
   const pages = [];
   if (record.customFields !== undefined && entity !== 'task')
     pages.push(
-      await crm.getConfiguration({
+      await catalogReads.getConfiguration({
         section: 'customFields',
         entityType: entity === 'organization' ? 'organizations' : entity === 'person' ? 'people' : 'deals',
       }),
     );
   if (record.ownerUser !== undefined || record.assigned_users !== undefined)
-    pages.push(await crm.getConfiguration({ section: 'users' }));
-  if (record.products_entities !== undefined) pages.push(await crm.getConfiguration({ section: 'products' }));
+    pages.push(await catalogReads.getConfiguration({ section: 'users' }));
+  if (record.products_entities !== undefined) pages.push(await catalogReads.getConfiguration({ section: 'products' }));
   if (pages.length) catalog = createCatalogSnapshot({ accountId: TENANT_ACCOUNT_KEY, pages });
   const source = { kind: 'operator' as const, id: caller.userId, revision: digest };
   const command: MutationCommand = mutationCommandSchema.parse({
@@ -222,8 +229,9 @@ export async function executeDirectCommand(
     accountKey: TENANT_ACCOUNT_KEY,
     catalog,
     reads: crm,
-    legacy: crm,
-    mutations: createCrmMutationClient({ env, catalog, signal }),
+    // Legacy PUTs share the claimed-send deadline with typed mutations.
+    legacy: createAgendorCrmClient(env, { signal, budgetWaitMs: DIRECT_WRITE_BUDGET_MAX_WAIT_MS }),
+    mutations: createCrmMutationClient({ env, catalog, signal, budgetWaitMs: DIRECT_WRITE_BUDGET_MAX_WAIT_MS }),
     signal,
     async verify(current) {
       const stored = await readWorkflow(repo, lease.workId);

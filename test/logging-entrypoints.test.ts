@@ -214,6 +214,7 @@ describe('HTTP and MCP entrypoint logging', () => {
               message: 'Shared request budget reached. Retry later.',
               retryable: true,
               status: 429,
+              retryAfterSeconds: 5,
             },
           }),
         },

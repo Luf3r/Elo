@@ -63,6 +63,7 @@ export interface ToolErrorBody {
     status?: number;
     retryable?: boolean;
     requiredScope?: string;
+    retryAfterSeconds?: number;
   };
 }
 

@@ -32,7 +32,7 @@ export class SafeError extends Error {
 }
 
 export class BudgetDeferredError extends SafeError {
-  constructor(retryAt?: number) {
+  constructor(public readonly retryAt?: number) {
     super(
       'UPSTREAM_RATE_LIMITED',
       'Shared request budget reached. Retry later.',
@@ -58,5 +58,6 @@ export function errorData(error: unknown) {
     retryable: safe.retryable,
     ...(safe.status === undefined ? {} : { status: safe.status }),
     ...(safe.requiredScope === undefined ? {} : { requiredScope: safe.requiredScope }),
+    ...(safe.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: safe.retryAfterSeconds }),
   };
 }

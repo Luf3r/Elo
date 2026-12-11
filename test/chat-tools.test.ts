@@ -176,7 +176,7 @@ describe('read-only Agendor Chat tools', () => {
   it('fails closed on the dedicated Chat rate limiter before upstream access', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const env = testEnv({ AGENDOR_CHAT_TOKEN: 'chat-token', AGENDOR_CHAT_ACCOUNT_ID: '123' });
-    budgetMock(env).mockResolvedValue({ allowed: false, retryAt: Date.now() + 10_000 });
+    budgetMock(env).mockResolvedValue({ allowed: false, retryAt: Date.now() + 60_000 });
     const { data } = await callTool('chat_list_conversations', {}, env, ['chat:read']);
     expect(data.result?.isError).toBe(true);
     expect(readToolText(data)).toContain('UPSTREAM_RATE_LIMITED');

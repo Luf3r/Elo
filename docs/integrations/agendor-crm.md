@@ -10,7 +10,8 @@ Contrato vigente e limites do adaptador `src/agendor/crm/`.
 ## Autenticação, transporte e orçamento
 
 - **Origem fixa**: `https://api.agendor.com.br/v3` (autenticação por token `AGENDOR_CRM_TOKEN`, sem URLs ou contas arbitrárias).
-- **Orçamento**: toda chamada real (leitura, busca, catálogo, mutação e `GET` de confirmação pós-escrita) reserva previamente crédito no gate compartilhado do DO `AutomationAccount` (`4` requisições por janela móvel de `10.000 ms`).
+- **Orçamento**: toda chamada real (leitura, busca, catálogo, mutação e `GET` de confirmação pós-escrita) reserva previamente crédito no gate compartilhado do DO `AutomationAccount` (`4` requisições por janela móvel de `10.000 ms`). As ferramentas MCP de leitura e as leituras de catálogo das escritas diretas aguardam o `retryAt` do gate por até `10 s` antes de responder `UPSTREAM_RATE_LIMITED`. O envio das escritas diretas (`POST`/`PUT`) aguarda até `5 s`, dentro do prazo de `30 s` do envio reservado. Se ainda faltar orçamento, o comando fica `queued` e a fila o aplica depois. Preparação e fila não usam essa espera. O erro informa `retryAfterSeconds` quando conhecido.
+- **`crm_update_*` legados enfileirados**: devolvem `{ id, updatedFields, state: "queued", operationId, message }` sem erro; a alteração será aplicada pela fila e não deve ser repetida.
 - **Timeouts e redirects**: timeout de até `10 s` incluindo leitura do corpo; redirects não são seguidos; erros upstream são sanitizados via `SafeError`.
 
 ## Leituras e buscas
