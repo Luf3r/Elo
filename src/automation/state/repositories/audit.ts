@@ -20,6 +20,7 @@ export type AuditAction =
   | 'policy_updated'
   | 'reprocess_requested'
   | 'operation_reconciled'
+  | 'operation_retried'
   | 'operation_archived'
   | 'work_created'
   | 'lease_acquired'

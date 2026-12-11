@@ -1,13 +1,25 @@
 import { z } from 'zod';
 import { parseInput } from '../../agendor/crm/schemas';
 import { requireAutomationOperation } from '../../domain/authorization';
-import { createAgendorCrmClient } from '../clients';
+import { createAgendorCrmClient, INTERACTIVE_BUDGET_MAX_WAIT_MS } from '../clients';
 import { reconcileCommand } from '../execution/reconciliation';
 import { SafeError } from '../../shared/errors';
 import { reconcileOperationInputSchema } from '../schemas';
+import type { ExecutionCommand } from '../operations';
 import { automationActor, readWorkflow, unavailable, type WorkflowContext } from './context';
 
 const key = z.string().trim().min(1).max(200);
+
+/** A command never claimed for sending (or only rejected before sending) has no CRM effect to read. */
+function neverDispatched(ledger: ExecutionCommand | undefined): boolean {
+  return !ledger || ledger.attempts === 0 || ['ready', 'retry'].includes(ledger.state);
+}
+
+/** Reconciliation reads wait for the shared budget like other interactive reads: an operation
+ * with more commands than one budget window allows would otherwise always end deferred. */
+function reconciliationReads(ctx: WorkflowContext) {
+  return createAgendorCrmClient(ctx.env, { signal: ctx.signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
+}
 
 export async function getStatus(ctx: WorkflowContext) {
   requireAutomationOperation(ctx.auth, 'status');
@@ -36,11 +48,16 @@ export async function reconcileOperation(ctx: WorkflowContext, raw: unknown) {
     return unavailable('Operation unavailable.');
   if (operation.status.state !== 'review')
     throw new SafeError('CONFLICT', 'Only an operation in review can be reconciled.', false, 409);
-  const reads = createAgendorCrmClient(ctx.env, { signal: ctx.signal });
+  const reads = reconciliationReads(ctx);
   const pending: string[] = [];
   for (const command of operation.input.authorization.plan.orderedCommands) {
     const ledger = await ctx.repository.getExecutionCommand(command.commandKey);
-    if (ledger?.operationId !== operationId) {
+    // The operation stopped before reserving this command, so nothing was sent for it.
+    if (!ledger) {
+      pending.push('COMMAND_NOT_DISPATCHED');
+      continue;
+    }
+    if (ledger.operationId !== operationId) {
       pending.push('COMMAND_OWNED_BY_OTHER_OPERATION');
       continue;
     }
@@ -51,7 +68,7 @@ export async function reconcileOperation(ctx: WorkflowContext, raw: unknown) {
       continue;
     }
     // A command never sent has no effect to prove; reading the CRM cannot attribute one to it.
-    if (ledger.attempts === 0 || !['review', 'uncertain', 'sending'].includes(ledger.state)) {
+    if (neverDispatched(ledger)) {
       pending.push('COMMAND_NOT_DISPATCHED');
       continue;
     }
@@ -88,21 +105,33 @@ export async function getOperation(ctx: WorkflowContext, raw: string) {
   if (!workflow || (workflow.chatAccountId !== undefined && workflow.chatAccountId !== ctx.env.AGENDOR_CHAT_ACCOUNT_ID))
     return unavailable('Operation unavailable.');
   if (operation.status.state !== 'uncertain') return operation.status;
-  const reads = createAgendorCrmClient(ctx.env, { signal: ctx.signal });
+  const reads = reconciliationReads(ctx);
   const results = [];
-  for (const command of operation.input.authorization.plan.orderedCommands)
+  let undispatched = false;
+  for (const command of operation.input.authorization.plan.orderedCommands) {
+    const ledger = await ctx.repository.getExecutionCommand(command.commandKey);
+    // Only commands already sent can have an effect to prove. The rest are left to the queue,
+    // which dispatches them once the commands before them are confirmed.
+    if (!ledger || (ledger.operationId === id && ledger.state !== 'confirmed' && neverDispatched(ledger))) {
+      undispatched = true;
+      continue;
+    }
     results.push(await reconcileCommand(command.commandKey, { repository: ctx.repository, reads }));
+  }
   const pending = results.flatMap((r) => (r.state === 'confirmed' ? [] : r.reviewReasons));
   const status = await ctx.repository.setOperationStatus(id, {
     operationId: id,
-    state: results.every((r) => r.state === 'confirmed')
-      ? 'applied'
-      : results.some((r) => r.state === 'review')
-        ? 'review'
-        : 'uncertain',
+    state: results.some((r) => r.state === 'review')
+      ? 'review'
+      : results.some((r) => r.state !== 'confirmed')
+        ? 'uncertain'
+        : undispatched
+          ? 'queued'
+          : 'applied',
     receipts: [],
     pendingReasons: [...new Set(pending)].slice(0, 100),
   });
   if (status.state === 'applied') await ctx.repository.publishOperationContext(id);
+  else if (status.state === 'review') await ctx.repository.completeDirectOperation(id);
   return status;
 }

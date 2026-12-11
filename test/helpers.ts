@@ -86,6 +86,7 @@ export const expandedCrmToolNames = [
   'crm_enrich_person',
   'crm_enrich_deal',
   'crm_update_task',
+  'crm_retry_operation',
 ];
 
 /**

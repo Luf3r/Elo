@@ -74,6 +74,7 @@ const OPTIONAL_TOOLS = [
   'crm_enrich_deal',
   'crm_update_task',
   'automation_reconcile_operation',
+  'crm_retry_operation',
 ] as const;
 
 /** Every tool verify:mcp accepts in tools/list; anything else fails the verification. */

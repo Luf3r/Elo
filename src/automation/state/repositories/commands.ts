@@ -1,6 +1,13 @@
 import { canonical } from '../../../shared/canonical';
 import { readJson } from '../../../shared/json';
-import { OperationsStore, payloadDigest, type OperationInput } from '../../operations';
+import {
+  OperationsStore,
+  operationInputSchema,
+  payloadDigest,
+  type ExecutionCommand,
+  type ExecutionOperation,
+  type OperationInput,
+} from '../../operations';
 import {
   commandCompletionSchema,
   commandReservationSchema,
@@ -90,6 +97,72 @@ export class CommandsRepository {
 
   settleReconciliation(...args: Parameters<OperationsStore['settleReconciliation']>) {
     return this.store.settleReconciliation(...args);
+  }
+
+  /**
+   * Re-arm a direct operation stopped in review so its unconfirmed commands can be sent again under a
+   * fresh lease and authorization. The caller must already have proven, by the ledger or by CRM reads,
+   * that no earlier attempt took effect; `expected` pins the ledgers that proof was made against.
+   */
+  rearmOperation(operationId: string, expected: string, raw: OperationInput): ExecutionOperation {
+    const input = operationInputSchema.parse(raw);
+    return this.storage.transactionSync(() => {
+      const operation = this.store.getOperation(operationId);
+      if (!operation) throw Error('OPERATION_UNAVAILABLE');
+      if (!['review', 'authorization_expired'].includes(operation.status.state)) throw Error('OPERATION_NOT_RETRYABLE');
+      const keys = operation.input.authorization.plan.orderedCommands.map((c) => c.commandKey);
+      if (
+        canonical(input.authorization.plan.orderedCommands.map((c) => c.commandKey)) !== canonical(keys) ||
+        input.requestId !== operation.input.requestId
+      )
+        throw Error('COMMAND_NOT_AUTHORIZED');
+      const ledgers = keys.map((key) => this.store.getExecutionCommand(key) ?? null);
+      if (canonical(ledgers) !== expected) throw Error('STATE_CHANGED_BEFORE_DISPATCH');
+      const now = Date.now();
+      for (const ledger of ledgers) {
+        if (!ledger || ledger.state === 'confirmed') continue;
+        if (ledger.operationId !== operationId) throw Error('COMMAND_OWNED_BY_OTHER_OPERATION');
+        const receipt: OperationReceipt = {
+          operationId,
+          commandKey: ledger.command.commandKey,
+          state: 'reserved',
+          updatedFields: [],
+        };
+        const record: ExecutionCommand = {
+          ...ledger,
+          state: 'retry',
+          attempts: 0,
+          nextAttemptAt: 0,
+          receipt,
+          fence: input.basis.lease.fence,
+        };
+        delete record.token;
+        delete record.neverSent;
+        this.sql.exec(
+          'UPDATE execution_commands SET data = ?, next_attempt_at = 0 WHERE command_key = ?',
+          JSON.stringify(record),
+          record.command.commandKey,
+        );
+        this.sql.exec(
+          'UPDATE commands SET state = ?, receipt = ?, fence = ?, work_id = ?, version = version + 1 WHERE command_key = ? AND operation_id = ?',
+          'reserved',
+          JSON.stringify(receipt),
+          input.basis.lease.fence,
+          input.basis.lease.workId,
+          ledger.command.commandKey,
+          operationId,
+        );
+      }
+      operation.input = input;
+      operation.authorizedAt = now;
+      operation.status = { operationId, state: 'queued', receipts: [], pendingReasons: [] };
+      this.sql.exec(
+        'UPDATE execution_operations SET data = ? WHERE operation_id = ?',
+        JSON.stringify(operation),
+        operationId,
+      );
+      return operation;
+    });
   }
 
   setOperationStatus(...args: Parameters<OperationsStore['setOperationStatus']>) {

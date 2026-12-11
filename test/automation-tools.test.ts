@@ -61,10 +61,10 @@ const automationNames = [
 ].map((n) => `automation_${n}`);
 
 describe('agent workflow MCP boundary', () => {
-  it('publishes exactly 46 tools when both products are configured', async () => {
+  it('publishes exactly 47 tools when both products are configured', async () => {
     const { data } = await rpc<ToolListResult>('tools/list', {}, configured());
     const tools = data.result?.tools ?? [];
-    expect(tools).toHaveLength(46);
+    expect(tools).toHaveLength(47);
     for (const name of automationNames) {
       const tool = tools.find((t) => t.name === name);
       expect(tool, name).toBeDefined();

@@ -33,6 +33,14 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **`crm_retry_operation`** (nova ferramenta, `crm:create`, `crm:enrich` ou `crm:write`): retoma uma escrita direta (`crm_create_*`, `crm_enrich_*`, `crm_update_*`) parada em `review` ou `authorization_expired`, com o mesmo `operationId`, comando e `requestId`. Em 2026-12-11, 3 de 11 criações de negócio (propostas 1582, 1679 e 1722) esgotaram as tentativas antes da 0.6.2 e ficaram em `review` com `ATTEMPTS_EXHAUSTED`, sem a marcação `COMMAND_NEVER_SENT`. Repetir o pedido devolvia a operação parada, e `automation_reconcile_operation` só lê, então não havia como terminá-las. A ferramenta só reenvia quando prova que nenhuma tentativa anterior chegou ao CRM:
+  - o ledger mostra que o comando nunca foi enviado; ou
+  - em `crm_create_deal`/`crm_create_task` cujo envio nunca teve resposta, a listagem completa de negócios/tarefas do mesmo pai não tem registro com o mesmo título/texto.
+  Se a listagem encontra candidatos, nada é enviado e eles voltam em `possibleEffects`. Escrita que o Agendor respondeu é só reconciliada por leitura. Empresas, pessoas e atualizações sem essa prova continuam em revisão com `RETRY_REQUIRES_PROOF_OF_NO_EFFECT`. A nova tentativa passa por lease, plano e autorização novos, como uma escrita nova, e entra na auditoria como `operation_retried`.
+- **Reconciliação espera o orçamento compartilhado**: `automation_reconcile_operation` e `automation_get_operation` liam o CRM sem esperar o orçamento (4 reservas a cada `10 s`). Uma operação com mais comandos para conferir do que cabem numa janela terminava sempre com `RECONCILIATION_READ_DEFERRED`. Agora cada leitura espera até `10 s`, como as leituras interativas da 0.6.1.
+- **Reconciliação só confere comandos enviados**: `automation_get_operation` conferia também comandos ainda não enviados de uma operação `uncertain`, e a dependência não confirmada aparecia como `RECONCILIATION_READ_DEFERRED`. Agora ignora esses comandos; com os enviados comprovados, a operação volta para `queued` e a fila envia o restante. Em `automation_reconcile_operation`, um comando que a operação nem chegou a reservar aparece como `COMMAND_NOT_DISPATCHED`, e não mais como `COMMAND_OWNED_BY_OTHER_OPERATION`.
+- **Trava liberada quando `automation_get_operation` manda uma escrita direta para revisão**: antes só a fila e a própria escrita liberavam a empresa.
+
 ## [0.6.2] — 2026-12-11
 
 - **`test:contract` volta a chamar o Agendor**: os testes de contrato do CRM e do Chat criavam o cliente sem o binding `AUTOMATION_STATE` e falhavam todos com `Shared request budget unavailable.` antes de qualquer requisição. Agora recebem o binding do Worker de teste e aguardam o orçamento compartilhado como as leituras interativas do MCP (`INTERACTIVE_BUDGET_MAX_WAIT_MS`), em vez de falhar quando a janela de 4 reservas a cada `10 s` se esgota. Nenhum código de `src/` mudou.

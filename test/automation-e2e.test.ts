@@ -7,7 +7,7 @@ import * as crm from '../src/automation/clients';
 import * as mutations from '../src/automation/clients';
 import worker from '../src/index';
 import { RESOURCE } from '../src/oauth/config';
-import { accountState } from '../src/automation/state/budget';
+import { accountState, INTERACTIVE_BUDGET_MAX_WAIT_MS } from '../src/automation/state/budget';
 import { createAutomationService } from '../src/automation/service';
 import { AccountRepository, EVIDENCE_RETENTION_MS } from '../src/automation/state/repository';
 import { handleAutomationQueue } from '../src/automation/execution/queue';
@@ -766,6 +766,64 @@ describe('synthetic agent over an authenticated MCP SDK connection', () => {
         contextPublished: false,
       });
       expect(writes()).toBe(sent);
+      expect(f.network).not.toHaveBeenCalled();
+    } finally {
+      await f.client.close();
+    }
+  });
+
+  it('reconciles an operation whose deal read-back failed before later commands were reserved', async () => {
+    const f = await scenario({ mode: 'apply', nativePerson: true });
+    try {
+      const plan = await f.submit(scenarioAnalysis(f.work, 'person'));
+      expect(plan.orderedCommands.map((c) => c.kind)).toEqual(['create_deal', 'change_stage']);
+      // As before 0.6.2: the deal is created, but its read-back cannot prove the write.
+      let created = 0;
+      f.write.mockImplementationOnce(async (kind) => {
+        created = 9001;
+        return { state: 'confirmed' as const, ref: { kind, id: created }, returnedFields: {} };
+      });
+      // automation_get_operation reconciles the uncertain write by reads and sends it to review.
+      const operation = await f.apply(plan, 'old-deal');
+      expect(operation).toMatchObject({ state: 'review', pendingReasons: ['UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN'] });
+      // Reconciliation reads wait for the shared budget, like the other interactive reads.
+      expect(vi.mocked(crm.createAgendorCrmClient).mock.lastCall?.[1]).toMatchObject({
+        budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS,
+      });
+      // The read-back fix now proves the deal; the stage move was never reserved or sent.
+      const deal = plan.orderedCommands[0]!;
+      if (deal.kind !== 'create_deal') throw Error('unexpected command');
+      f.records.set(created, {
+        id: created,
+        ...deal.payload,
+        person: 1001,
+        dealStatus: 1,
+        dealStage: { sequence: 1, funnel: { id: 10 } },
+      });
+      const sent = f.write.mock.calls.length + f.stageWrites.length;
+      expect(await f.tool('automation_reconcile_operation', { operationId: operation.operationId })).toMatchObject({
+        reconciled: false,
+        state: 'review',
+        pendingReasons: ['COMMAND_NOT_DISPATCHED'],
+      });
+      expect(f.write.mock.calls.length + f.stageWrites.length).toBe(sent);
+      expect(vi.mocked(crm.createAgendorCrmClient).mock.lastCall?.[1]).toMatchObject({
+        budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS,
+      });
+      // The next cycle hydrates the confirmed deal instead of creating it again.
+      await runInDurableObject(f.env.AUTOMATION_STATE.get(accountState(f.env).id), (_instance, ctx) => {
+        ctx.storage.sql.exec('UPDATE work SET expires_at = 0');
+      });
+      const next = await f.tool<{ state: string; work: PreparedWork }>('automation_prepare_sync', {
+        requestId: 'cycle-after-old-deal',
+        target: { kind: 'conversation', conversationId: 101 },
+        mode: 'apply',
+      });
+      expect(next.work.snapshot.deals?.map((d) => d.ref.id)).toEqual([created]);
+      const retry = await f.submit(scenarioAnalysis(next.work, 'person'), next.work);
+      expect(retry.reviewReasons).not.toContain('DEAL_SNAPSHOT_MISMATCH');
+      expect(retry.orderedCommands.map((c) => c.kind)).not.toContain('create_deal');
+      expect(f.write.mock.calls.length).toBe(1);
       expect(f.network).not.toHaveBeenCalled();
     } finally {
       await f.client.close();
