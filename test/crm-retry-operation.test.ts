@@ -145,13 +145,10 @@ describe('crm_retry_operation', () => {
     expect(state.listings).toBe(0);
   });
 
-  it('refuses another actor, a missing scope and a write the CRM may have received without proof', async () => {
+  it('refuses another actor and a missing scope', async () => {
     const { state } = agendor();
     const env = budgetedEnv();
-    const queued = await executeDirectCommand(env, actor, 'crm_create_person', {
-      requestId: 'person-1679',
-      record: { name: 'Synthetic Contact' },
-    });
+    const queued = await executeDirectCommand(env, actor, 'crm_create_deal', input);
     await exhaust(env, queued.operationId, { legacy: true });
     state.accept = true;
     const posts = state.posts;
@@ -161,12 +158,116 @@ describe('crm_retry_operation', () => {
     await expect(
       retryDirectOperation(env, { ...actor, scopes: ['crm:enrich'] }, { operationId: queued.operationId }),
     ).rejects.toMatchObject({ requiredScope: 'crm:create' });
-    // A person has no listing under a parent that could prove the absence of an earlier attempt.
-    await expect(retryDirectOperation(env, actor, { operationId: queued.operationId })).resolves.toMatchObject({
-      state: 'review',
-      retried: false,
-      pendingReasons: ['RETRY_REQUIRES_PROOF_OF_NO_EFFECT'],
-    });
     expect(state.posts).toBe(posts);
+  });
+
+  it('resends an old organization only when no organization created since has its name or CNPJ', async () => {
+    const record = { name: 'Synthetic Water', cnpj: '11.222.333/0001-81' };
+    const created = { id: 90, name: 'Other Lab', cnpj: '11.222.333/0001-81' };
+    const lists: Record<string, unknown[]> = { '/organizations': [created] };
+    const posts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        if (request.method === 'POST') {
+          posts.push(path);
+          if (posts.length === 1) return new Response('', { status: 429, headers: { 'Retry-After': '1' } });
+          return Response.json({ data: { id: 91, ...record } });
+        }
+        if (path.endsWith('/organizations/91')) return Response.json({ data: { id: 91, ...record } });
+        const list = Object.entries(lists).find(([suffix]) => path.endsWith(suffix))?.[1];
+        return Response.json({ data: list ?? [], links: { next: null } });
+      }),
+    );
+    const env = budgetedEnv();
+    const queued = await executeDirectCommand(env, actor, 'crm_create_organization', {
+      requestId: 'org-1722',
+      record,
+    });
+    await exhaust(env, queued.operationId, { legacy: true });
+    // Same CNPJ under another name may be the earlier attempt: nothing is sent.
+    await expect(retryDirectOperation(env, actor, { operationId: queued.operationId })).resolves.toMatchObject({
+      retried: false,
+      pendingReasons: ['UPSTREAM_EFFECT_POSSIBLE'],
+      possibleEffects: [{ kind: 'organization', id: 90 }],
+    });
+    expect(posts).toHaveLength(1);
+    lists['/organizations'] = [{ id: 92, name: 'Another', cnpj: '99.888.777/0001-66' }];
+    await expect(retryDirectOperation(env, actor, { operationId: queued.operationId })).resolves.toMatchObject({
+      state: 'applied',
+      retried: true,
+      evidence: 'no_effect_found',
+    });
+    expect(posts).toHaveLength(2);
+  });
+
+  it('reports a person with the same e-mail created since the operation', async () => {
+    const posts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        if (request.method === 'POST') {
+          posts.push(request.url);
+          return new Response('', { status: 429, headers: { 'Retry-After': '1' } });
+        }
+        return Response.json({
+          data: [{ id: 70, name: 'Renamed', contact: { email: 'Contact@Example.com' } }],
+          links: { next: null },
+        });
+      }),
+    );
+    const env = budgetedEnv();
+    const queued = await executeDirectCommand(env, actor, 'crm_create_person', {
+      requestId: 'person-1679',
+      record: { name: 'Synthetic Contact', contact: { email: 'contact@example.com' } },
+    });
+    await exhaust(env, queued.operationId, { legacy: true });
+    await expect(retryDirectOperation(env, actor, { operationId: queued.operationId })).resolves.toMatchObject({
+      retried: false,
+      pendingReasons: ['UPSTREAM_EFFECT_POSSIBLE'],
+      possibleEffects: [{ kind: 'person', id: 70 }],
+    });
+    expect(posts).toHaveLength(1);
+  });
+
+  it('resends an old update only when the record was not changed since the operation', async () => {
+    const enricher = { ...actor, scopes: ['crm:enrich'] };
+    const stored = { id: 47, title: 'Deal', description: 'Old text', updatedAt: '2026-01-01T00:00:00Z' };
+    let puts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        if (request.method !== 'GET') {
+          puts++;
+          if (puts === 1) return new Response('', { status: 429, headers: { 'Retry-After': '1' } });
+          stored.description = 'New text';
+          stored.updatedAt = new Date().toISOString();
+          return Response.json({ data: stored });
+        }
+        return Response.json({ data: stored });
+      }),
+    );
+    const env = budgetedEnv();
+    const queued = await executeDirectCommand(env, enricher, 'crm_enrich_deal', {
+      requestId: 'enrich-47',
+      id: 47,
+      patch: { description: 'New text' },
+    });
+    await exhaust(env, queued.operationId, { legacy: true });
+    const recent = stored.updatedAt;
+    stored.updatedAt = new Date().toISOString();
+    await expect(retryDirectOperation(env, enricher, { operationId: queued.operationId })).resolves.toMatchObject({
+      retried: false,
+      pendingReasons: ['UPSTREAM_EFFECT_POSSIBLE'],
+      possibleEffects: [{ kind: 'deal', id: 47 }],
+    });
+    stored.updatedAt = recent;
+    await expect(retryDirectOperation(env, enricher, { operationId: queued.operationId })).resolves.toMatchObject({
+      state: 'applied',
+      retried: true,
+      evidence: 'no_effect_found',
+    });
+    expect(puts).toBe(2);
   });
 });
