@@ -32,6 +32,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **`test:contract` volta a chamar o Agendor**: os testes de contrato do CRM e do Chat criavam o cliente sem o binding `AUTOMATION_STATE` e falhavam todos com `Shared request budget unavailable.` antes de qualquer requisição. Agora recebem o binding do Worker de teste e aguardam o orçamento compartilhado como as leituras interativas do MCP (`INTERACTIVE_BUDGET_MAX_WAIT_MS`), em vez de falhar quando a janela de 4 reservas a cada `10 s` se esgota. Nenhum código de `src/` mudou.
+
 ## [0.6.1] — 2026-12-10
 
 - **Leituras interativas esperam pelo orçamento compartilhado**: as ferramentas MCP de leitura do CRM (`crm_get_*`, `crm_search_*`, `crm_list_tasks`, `crm_find_person_by_email`, `crm_get_configuration`) e do Chat (`chat_*`) passam a aguardar o `retryAt` devolvido pelo gate do DO, até uma janela de `10 s` e no máximo 4 novas tentativas, em vez de falhar na hora com `UPSTREAM_RATE_LIMITED` (HTTP `429`). Num teste no MCP de produção em 2026-12-10, 6 leituras de CRM em paralelo resultaram em 4 sucessos e 2 erros `429` do próprio orçamento (`4` reservas a cada `10 s` por produto), não do Agendor. O mesmo teste mostrou listagens do Chat encerrando com cobertura parcial (`read_deferred`). O limite de 4 reservas não mudou; tentativas rejeitadas continuam sem consumir reserva. Preparação, discovery e fila mantêm o comportamento anterior (`deferred` com `retryAt` ou reagendamento).

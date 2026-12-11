@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { createAgendorCrmClient } from '../../src/automation/clients';
+import { createAgendorCrmClient, INTERACTIVE_BUDGET_MAX_WAIT_MS } from '../../src/automation/clients';
 import { isConfiguredSecret } from '../../src/shared/secrets';
+import type { Env } from '../../src/env';
 
-const bindings = env as unknown as { AGENDOR_CRM_TOKEN?: string; RUN_AGENDOR_CONTRACT_TESTS?: string };
+const bindings = env as unknown as {
+  AGENDOR_CRM_TOKEN?: string;
+  AUTOMATION_STATE?: Env['AUTOMATION_STATE'];
+  RUN_AGENDOR_CONTRACT_TESTS?: string;
+};
 const enabled = bindings.RUN_AGENDOR_CONTRACT_TESTS === '1' && isConfiguredSecret(bindings.AGENDOR_CRM_TOKEN);
-const client = createAgendorCrmClient({ AGENDOR_CRM_TOKEN: bindings.AGENDOR_CRM_TOKEN ?? '' });
+// The client refuses to call Agendor without the shared request budget held by AUTOMATION_STATE,
+// and waits for credit like interactive MCP reads do instead of failing on a full window.
+const client = createAgendorCrmClient(
+  {
+    AGENDOR_CRM_TOKEN: bindings.AGENDOR_CRM_TOKEN ?? '',
+    AUTOMATION_STATE: bindings.AUTOMATION_STATE,
+  },
+  { budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS },
+);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 350));
 async function read<T>(operation: () => Promise<T>): Promise<T> {
   await pause();
