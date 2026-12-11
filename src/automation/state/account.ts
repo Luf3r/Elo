@@ -106,6 +106,12 @@ export class AutomationAccount extends DurableObject<Env> {
   async recordOperationReconciled(id: string, owner: WorkLease['owner']) {
     return this.repository.recordAudit('operation_reconciled', id, 1, owner);
   }
+  async rearmOperation(...args: Parameters<AccountRepository['rearmOperation']>) {
+    return this.repository.rearmOperation(...args);
+  }
+  async recordOperationRetried(id: string, owner: WorkLease['owner']) {
+    return this.repository.recordAudit('operation_retried', id, 1, owner);
+  }
   async getPreparationInfrastructure() {
     const sql = this.ctx.storage.sql;
     sql

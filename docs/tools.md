@@ -2,7 +2,7 @@
 
 > Arquivo gerado automaticamente por `npm run docs:tools` (`scripts/docs-tools.ts`) a partir de `tools/list` real do servidor (`createServer` com `env` sintético CRM + Chat configurados). Não edite manualmente.
 
-Total de ferramentas registradas com CRM e Chat configurados: **46** (sem segredos CRM/Chat: **1**; apenas CRM: **23**; apenas Chat: **9**).
+Total de ferramentas registradas com CRM e Chat configurados: **47** (sem segredos CRM/Chat: **1**; apenas CRM: **24**; apenas Chat: **9**).
 
 | Ferramenta | Leitura/Escrita | Escopos (`_meta.securitySchemes`) | Condição de disponibilidade | Anotações MCP |
 |---|---|---|---|---|
@@ -25,6 +25,7 @@ Total de ferramentas registradas com CRM e Chat configurados: **46** (sem segred
 | `crm_create_person` | Escrita | `crm:create` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_create_deal` | Escrita | `crm:create` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_create_task` | Escrita | `crm:create` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
+| `crm_retry_operation` | Escrita | `crm:create`, `crm:enrich`, `crm:write` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_enrich_organization` | Escrita | `crm:enrich` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_enrich_person` | Escrita | `crm:enrich` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |
 | `crm_enrich_deal` | Escrita | `crm:enrich` | Requer `AGENDOR_CRM_TOKEN` configurado | `readOnly=false, destructive=true, idempotent=true, openWorld=true` |

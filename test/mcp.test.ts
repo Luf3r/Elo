@@ -8,7 +8,7 @@ import { testEnv } from './helpers';
 describe('Streamable HTTP MCP', () => {
   it.each([
     ['without CRM or Chat', { AGENDOR_CRM_TOKEN: '', AGENDOR_CHAT_TOKEN: '', AGENDOR_CHAT_ACCOUNT_ID: '' }, 1],
-    ['with CRM only', { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: '', AGENDOR_CHAT_ACCOUNT_ID: '' }, 23],
+    ['with CRM only', { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: '', AGENDOR_CHAT_ACCOUNT_ID: '' }, 24],
     [
       'with Chat only',
       { AGENDOR_CRM_TOKEN: '', AGENDOR_CHAT_TOKEN: 'unit-chat-token', AGENDOR_CHAT_ACCOUNT_ID: '7001' },
@@ -17,7 +17,7 @@ describe('Streamable HTTP MCP', () => {
     [
       'with CRM and Chat',
       { AGENDOR_CRM_TOKEN: 'unit-crm-token', AGENDOR_CHAT_TOKEN: 'unit-chat-token', AGENDOR_CHAT_ACCOUNT_ID: '7001' },
-      46,
+      47,
     ],
   ] as const)('lists the configured tool set %s', async (_description, overrides, count) => {
     const { data, response } = await rpc<ToolListResult>('tools/list', {}, testEnv(overrides));
@@ -45,7 +45,12 @@ describe('Streamable HTTP MCP', () => {
     expect(tools.map((t) => t.name)).toContain('server_status');
     for (const tool of tools) {
       expect(tool.name).not.toMatch(/delete|send|upsert|archive|move|request|fetch/);
-      if (
+      if (tool.name === 'crm_retry_operation') {
+        expect(tool.annotations?.readOnlyHint).toBe(false);
+        expect(tool._meta?.securitySchemes).toEqual(
+          ['crm:create', 'crm:enrich', 'crm:write'].map((scope) => ({ type: 'oauth2', scopes: [scope] })),
+        );
+      } else if (
         tool.name.startsWith('crm_create_') ||
         tool.name.startsWith('crm_enrich_') ||
         tool.name === 'crm_update_task'

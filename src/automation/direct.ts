@@ -22,12 +22,13 @@ import {
 import { accountState } from './state/budget';
 import { automationActor, persistWorkflow, readWorkflow } from './service';
 import { payloadDigest, canonical } from './operations';
-import { runPlan } from './execution/executor';
+import { runPlan, type ExecutionDeps } from './execution/executor';
 import { enqueueOperation } from './execution/queue';
 import { mutationCommandSchema, authorizedPlanSchema, syncPlanSchema } from './schemas';
 import { readRef } from './execution/reconciliation';
 import type { WorkflowState } from './service-state';
-import type { CatalogSnapshot, MutationCommand, OperationStatus } from './types';
+import type { CrmMutationRef } from '../agendor/crm/types';
+import type { CatalogSnapshot, MutationCommand, OperationStatus, PlanBasis } from './types';
 
 export type DirectToolName =
   | 'crm_create_organization'
@@ -138,9 +139,6 @@ export async function executeDirectCommand(
     actor: caller,
     payloadDigest: digest,
   });
-  // Verification reads wait a full budget window: a deferred read after a successful POST leaves the
-  // write unconfirmed. The post-write read still ends well within the 30 s claimed-send deadline.
-  const crm = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
   // Catalog reads run before any command is claimed, so they can wait a full window.
   const catalogReads = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
   let catalog: CatalogSnapshot = createCatalogSnapshot({ accountId: TENANT_ACCOUNT_KEY, pages: [] });
@@ -224,7 +222,24 @@ export async function executeDirectCommand(
     commandCapabilities: [{ commandKey: command.commandKey, capabilities: [capability] }],
     validUntil: new Date(Math.min(caller.expiresAt, Date.now() + 300_000)).toISOString(),
   });
-  const result = await runPlan(authorization, {
+  const result = await runPlan(
+    authorization,
+    directExecutionDeps(env, { basis, requestId: input.requestId, catalog, digest, signal }),
+  );
+  return settleDirectResult(env, result);
+}
+
+/** Executor dependencies of a direct command: the stored command and its parent are re-read before each send. */
+export function directExecutionDeps(
+  env: Env,
+  input: { basis: PlanBasis; requestId: string; catalog: CatalogSnapshot; digest: string; signal?: AbortSignal },
+): ExecutionDeps {
+  const { basis, catalog, digest, signal } = input;
+  const repo = accountState(env);
+  // Verification reads wait a full budget window: a deferred read after a successful POST leaves the
+  // write unconfirmed. The post-write read still ends well within the 30 s claimed-send deadline.
+  const crm = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
+  return {
     repository: repo,
     basis,
     requestId: input.requestId,
@@ -236,17 +251,30 @@ export async function executeDirectCommand(
     mutations: createCrmMutationClient({ env, catalog, signal, budgetWaitMs: DIRECT_WRITE_BUDGET_MAX_WAIT_MS }),
     signal,
     async verify(current) {
-      const stored = await readWorkflow(repo, lease.workId);
+      const stored = await readWorkflow(repo, basis.lease.workId);
       if (stored?.direct?.digest !== digest || canonical(stored.direct.command) !== canonical(current))
         return ['DIRECT_AUTHORIZATION_CHANGED'];
-      if (input.parent) {
-        const parent = await readRef(input.parent, crm);
-        if (!parent || typeof parent !== 'object' || !('id' in parent) || parent.id !== input.parent.id)
+      const parent = directParent(current);
+      if (parent) {
+        const record = await readRef(parent, crm);
+        if (!record || typeof record !== 'object' || !('id' in record) || record.id !== parent.id)
           return ['PARENT_UNVERIFIED'];
       }
       return [];
     },
-  });
+  };
+}
+
+/** The explicit parent of a direct creation (the `parent` argument of the tool), if any. */
+export function directParent(command: MutationCommand): CrmMutationRef | undefined {
+  return command.kind.startsWith('create_') && 'target' in command && command.target && 'id' in command.target
+    ? command.target
+    : undefined;
+}
+
+/** Release the customer once the operation cannot send again, or hand a deferred send to the queue. */
+export async function settleDirectResult(env: Env, result: OperationStatus): Promise<OperationStatus> {
+  const repo = accountState(env);
   if (result.state === 'applied' || result.state === 'review' || result.state === 'authorization_expired')
     await repo.completeDirectOperation(result.operationId);
   if (result.state === 'queued')

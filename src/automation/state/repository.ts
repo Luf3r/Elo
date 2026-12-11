@@ -216,6 +216,9 @@ export class AccountRepository {
   settleReconciliation(...args: Parameters<OperationsStore['settleReconciliation']>) {
     return this.commands.settleReconciliation(...args);
   }
+  rearmOperation(...args: Parameters<CommandsRepository['rearmOperation']>) {
+    return this.commands.rearmOperation(...args);
+  }
   setOperationStatus(...args: Parameters<OperationsStore['setOperationStatus']>) {
     return this.commands.setOperationStatus(...args);
   }
