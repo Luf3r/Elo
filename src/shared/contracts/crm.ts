@@ -59,7 +59,7 @@ export interface ListTasksInput extends ListInput {
 export type CatalogEntityType = 'organizations' | 'people' | 'deals' | 'products';
 export type ConfigurationInput = ListInput &
   (
-    | { section: 'funnels' | 'users' | 'products' | 'origins' | 'categories' | 'sectors' }
+    | { section: 'funnels' | 'users' | 'products' | 'origins' | 'categories' | 'sectors' | 'lossReasons' }
     | { section: 'stages'; funnelId: number }
     | { section: 'customFields'; entityType: CatalogEntityType }
     | { section: 'cities'; state: string }
@@ -120,4 +120,5 @@ export type MutationOutcome =
       state: 'rejected';
       code: import('../errors').ErrorCode | 'COLLECTION_WRITE_UNVERIFIED';
       retryAfterSeconds?: number;
+      requiredFields?: string[];
     };

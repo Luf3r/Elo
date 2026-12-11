@@ -5,12 +5,21 @@ import {
   recordSchema,
   updateDealInput,
   updateDealStageInput,
+  updateDealStatusInput,
   updatePersonInput,
   updateOrganizationInput,
 } from '../../shared/contracts/crm-updates';
 import type { ConfigurationInput } from './types';
 
-export { positiveId, recordSchema, updateDealInput, updateDealStageInput, updatePersonInput, updateOrganizationInput };
+export {
+  positiveId,
+  recordSchema,
+  updateDealInput,
+  updateDealStageInput,
+  updateDealStatusInput,
+  updatePersonInput,
+  updateOrganizationInput,
+};
 const pagination = {
   page: positiveId.default(1),
   perPage: z.number().int().min(1).max(100).default(20),
@@ -96,6 +105,11 @@ export const listEnvelope = z
   .refine((v) => v.data !== undefined || v.items !== undefined);
 export const detailEnvelope = z.object({ data: recordSchema });
 
+/** Arguments that parse but name something the CRM does not have. */
+export function invalidInput(message: string): never {
+  throw new SafeError('INVALID_INPUT', message, false, 400);
+}
+
 export function parseInput<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new SafeError('INVALID_INPUT', 'Invalid tool arguments.', false, 400);
@@ -144,6 +158,7 @@ export const configurationInput = z
       'categories',
       'sectors',
       'cities',
+      'lossReasons',
     ]),
     entityType: z.enum(['organizations', 'people', 'deals', 'products']).optional(),
     funnelId: positiveId.optional(),

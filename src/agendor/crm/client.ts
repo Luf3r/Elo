@@ -21,6 +21,7 @@ import {
   parseInput,
   updateDealInput,
   updateDealStageInput,
+  updateDealStatusInput,
   updatePersonInput,
   updateOrganizationInput,
 } from './schemas';
@@ -70,8 +71,15 @@ export function createAgendorCrmClient(
     if (!result.success) throw new SafeError('UPSTREAM_INVALID_RESPONSE', 'Invalid upstream record.', false);
     return result.data.data;
   }
-  async function update(route: string, expectedId: number, fields: unknown, schema: z.ZodType) {
-    const payload = parseInput(schema, fields) as Record<string, unknown>;
+  async function update(
+    route: string,
+    expectedId: number,
+    fields: unknown,
+    schema: z.ZodType,
+    toPayload: (fields: Record<string, unknown>) => Record<string, unknown> = (fields) => fields,
+  ) {
+    const parsed = parseInput(schema, fields) as Record<string, unknown>;
+    const payload = toPayload(parsed);
     throwIfCancelled(options.signal);
     if (!isCrmConfigured(env))
       throw new SafeError('UPSTREAM_UNAVAILABLE', 'CRM service is not configured.', false, 503);
@@ -93,7 +101,7 @@ export function createAgendorCrmClient(
     const result = detailEnvelope.safeParse(response);
     if (!result.success || result.data.data.id !== expectedId)
       throw new SafeError('UPSTREAM_INVALID_RESPONSE', 'Invalid upstream update response.', false);
-    return { id: expectedId, updatedFields: Object.keys(payload).filter((key) => key !== 'checkRequiredFields') };
+    return { id: expectedId, updatedFields: Object.keys(parsed).filter((key) => key !== 'checkRequiredFields') };
   }
   return {
     async searchPeople(input) {
@@ -128,6 +136,7 @@ export function createAgendorCrmClient(
         origins: '/lead_origins',
         categories: '/categories',
         sectors: '/sectors',
+        lossReasons: '/loss_reasons',
       } as const;
       const path =
         v.section === 'customFields'
@@ -189,13 +198,14 @@ export function createAgendorCrmClient(
     },
     async updateDealStage(id, fields) {
       const validId = parseInput(updateIdInput.shape.id, id);
-      const parsed = parseInput(updateDealStageInput, fields);
-      return update(
-        `/deals/${validId}/stage`,
-        validId,
-        { ...parsed, checkRequiredFields: true },
-        updateDealStageInput.extend({ checkRequiredFields: z.literal(true) }),
-      );
+      return update(`/deals/${validId}/stage`, validId, fields, updateDealStageInput, (parsed) => ({
+        ...parsed,
+        checkRequiredFields: parsed.checkRequiredFields ?? true,
+      }));
+    },
+    async updateDealStatus(id, fields) {
+      const validId = parseInput(updateIdInput.shape.id, id);
+      return update(`/deals/${validId}/status`, validId, fields, updateDealStatusInput, dealStatusPayload);
     },
     updatePerson: (id, fields) => {
       const validId = parseInput(updateIdInput.shape.id, id);
@@ -217,5 +227,24 @@ export function createAgendorCrmClient(
               : '/tasks';
       return list(path, v, { updatedDateGt: v.updatedDateGt });
     },
+  };
+}
+
+/**
+ * Agendor body of `PUT /deals/:id/status`. The owner is never sent, so the deal keeps it. The closing
+ * date is sent at noon UTC so that Agendor's account time zone cannot move it to another calendar day.
+ */
+export function dealStatusPayload(fields: Record<string, unknown>): Record<string, unknown> {
+  const { status, lossReason, endDate, checkRequiredFields } = fields as {
+    status: string;
+    lossReason?: { id: number; description?: string };
+    endDate?: string;
+    checkRequiredFields?: boolean;
+  };
+  return {
+    dealStatusText: status,
+    ...(lossReason ? { lossReason } : {}),
+    ...(endDate ? { endTime: `${endDate}T12:00:00.000Z` } : {}),
+    checkRequiredFields: checkRequiredFields ?? true,
   };
 }

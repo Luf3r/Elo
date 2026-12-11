@@ -30,6 +30,40 @@ function retryAfterSeconds(value: string | null): number | undefined {
       : NaN;
   return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 86_400) : undefined;
 }
+const MAX_ERROR_BYTES = 16_384;
+const FIELD_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_.]{0,63}$/;
+/**
+ * Agendor refuses a write with empty required fields as
+ * `{ errors: [[{ error: 'required_fields', required_fields: ['value'], message }]] }`.
+ * Only identifier-shaped entries of `required_fields` survive; messages and anything else are dropped.
+ */
+export function requiredFieldsOf(body: unknown): string[] {
+  const found = new Set<string>();
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 4 || value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 20)) visit(item, depth + 1);
+      return;
+    }
+    const fields = (value as Record<string, unknown>).required_fields;
+    if (Array.isArray(fields))
+      for (const field of fields.slice(0, 20))
+        if (typeof field === 'string' && FIELD_IDENTIFIER.test(field)) found.add(field);
+    visit((value as Record<string, unknown>).errors, depth + 1);
+  };
+  visit(body, 0);
+  return [...found].slice(0, 20);
+}
+async function readRequiredFields(response: Response, signal: AbortSignal): Promise<string[] | undefined> {
+  if (!response.body) return undefined;
+  try {
+    const result = await readBoundedBody(response.body, MAX_ERROR_BYTES, { signal });
+    if (result.kind !== 'ok') return undefined;
+    return requiredFieldsOf(JSON.parse(new TextDecoder().decode(result.bytes)));
+  } catch {
+    return undefined;
+  }
+}
 export async function fetchJson(request: Request, options: UpstreamRequestOptions = {}): Promise<unknown> {
   throwIfCancelled(request.signal);
   const controller = new AbortController();
@@ -56,9 +90,12 @@ export async function fetchJson(request: Request, options: UpstreamRequestOption
         (response.status >= 500
           ? ['UPSTREAM_UNAVAILABLE', 'Upstream service temporarily unavailable.', true]
           : ['UPSTREAM_INVALID_RESPONSE', 'Unexpected upstream response.', false]);
-      // Never decode or reflect error bodies, even if cancellation stalls.
-      void response.body?.cancel().catch(() => {});
-      throw new SafeError(
+      // Error bodies are never reflected. Only a refusal of the content (400/409/422) is read, bounded,
+      // for the identifiers of empty required fields; any other text in it is dropped.
+      const requiredFields = [400, 409, 422].includes(response.status)
+        ? await readRequiredFields(response, signal)
+        : (void response.body?.cancel().catch(() => {}), undefined);
+      const error = new SafeError(
         code,
         message,
         retryable,
@@ -66,6 +103,8 @@ export async function fetchJson(request: Request, options: UpstreamRequestOption
         undefined,
         response.status === 429 ? retryAfterSeconds(response.headers.get('retry-after')) : undefined,
       );
+      if (requiredFields?.length) error.requiredFields = requiredFields;
+      throw error;
     }
     const declaredLength = Number(response.headers.get('content-length'));
     if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {

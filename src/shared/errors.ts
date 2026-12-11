@@ -29,6 +29,8 @@ export class SafeError extends Error {
     super(message);
     this.name = 'SafeError';
   }
+  /** Field identifiers Agendor reported as required and empty (never customer text). */
+  requiredFields?: string[];
 }
 
 export class BudgetDeferredError extends SafeError {

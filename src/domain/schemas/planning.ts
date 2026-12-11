@@ -14,6 +14,7 @@ import {
 import {
   updateDealInput,
   updateDealStageInput,
+  updateDealStatusInput,
   updateOrganizationInput,
   updatePersonInput,
 } from '../../shared/contracts/crm-updates';
@@ -77,6 +78,12 @@ export const mutationCommandSchema = z.discriminatedUnion('kind', [
     kind: z.literal('legacy_update_stage'),
     target: existingDeal,
     patch: updateDealStageInput,
+  }),
+  z.strictObject({
+    ...commandMeta,
+    kind: z.literal('legacy_update_status'),
+    target: existingDeal,
+    patch: updateDealStatusInput,
   }),
   z.strictObject({ ...commandMeta, kind: z.literal('create_organization'), payload: createOrganizationSchema }),
   z

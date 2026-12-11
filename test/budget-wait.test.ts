@@ -133,7 +133,7 @@ describe('direct CRM writes', () => {
     vi.stubGlobal('fetch', fetch);
     const { data } = await callTool('crm_update_deal', { id: 42, patch: { title: 'Renewal' } }, env, ['crm:write']);
     expect(data.result?.isError).not.toBe(true);
-    expect(readToolJson(data)).toEqual({ id: 42, updatedFields: ['title'] });
+    expect(readToolJson(data)).toMatchObject({ id: 42, updatedFields: ['title'], state: 'applied' });
     expect(fetch.mock.calls.filter(([request]) => request.method === 'PUT')).toHaveLength(1);
   });
 

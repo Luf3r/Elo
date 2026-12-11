@@ -32,10 +32,53 @@ export const updateDealInput = nonEmptyPatch({
   description: updateText(2000).optional(),
   ranking: ranking.optional(),
 });
+/**
+ * Agendor checks required fields on stage and status changes. Its check can refuse a field that is
+ * filled (seen 2026-12-11: `value` reported empty on a deal worth 4900); `false` skips it on request.
+ */
+const checkRequiredFields = z
+  .boolean()
+  .optional()
+  .describe('Default true. Send false only when every field Agendor reports as required is already filled.');
 export const updateDealStageInput = z.strictObject({
   dealStage: z.number().int().positive().max(2_147_483_647),
   funnel: z.number().int().positive().max(2_147_483_647).optional(),
+  checkRequiredFields,
 });
+/**
+ * Status change of an existing deal. Agendor V3 `PUT /deals/:id/status` takes `dealStatusText`
+ * (`ongoing`, `won`, `lost`); `lossReason` only applies to a lost deal and `endTime` is the closing date
+ * that Agendor keeps apart from the `wonAt`/`lostAt` stamps it sets itself.
+ */
+export const updateDealStatusInput = z
+  .strictObject({
+    status: z.enum(['won', 'lost', 'ongoing']).describe('won (Ganho), lost (Perdido) or ongoing (reopen).'),
+    lossReason: z
+      .strictObject({
+        id: z
+          .number()
+          .int()
+          .positive()
+          .max(2_147_483_647)
+          .describe('Loss reason ID (crm_get_configuration lossReasons).'),
+        description: updateText(1000).min(1).optional(),
+      })
+      .optional()
+      .describe('Only with status lost.'),
+    endDate: z.iso
+      .date()
+      .optional()
+      .describe('Closing date YYYY-MM-DD. Only with won or lost; Agendor keeps its own wonAt/lostAt stamps.'),
+    checkRequiredFields,
+  })
+  .refine((value) => value.status === 'lost' || value.lossReason === undefined, {
+    message: 'lossReason is accepted only with status lost.',
+    path: ['lossReason'],
+  })
+  .refine((value) => value.status !== 'ongoing' || value.endDate === undefined, {
+    message: 'endDate is accepted only with status won or lost.',
+    path: ['endDate'],
+  });
 export const updatePersonInput = nonEmptyPatch({
   name: updateText(150).min(1).optional(),
   role: updateText(150).optional(),

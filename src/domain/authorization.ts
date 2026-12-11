@@ -47,6 +47,7 @@ const commandCapability = {
   legacy_update_person: 'crm:write',
   legacy_update_deal: 'crm:write',
   legacy_update_stage: 'crm:write',
+  legacy_update_status: 'crm:write',
   create_organization: 'crm:create',
   create_person: 'crm:create',
   create_deal: 'crm:create',

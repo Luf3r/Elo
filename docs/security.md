@@ -34,7 +34,7 @@ Os escopos são granulares e **não implicam uns aos outros**. A descoberta em `
 |---|---|---|
 | *(sem escopo de produto)* | `server_status` | Exige token OAuth válido do proprietário; não contata Agendor. |
 | `crm:read` | 10 ferramentas de leitura/busca/catálogo CRM | `crm_get_configuration` e buscas por prefixo exigem verificação de igualdade no retorno. |
-| `crm:write` | 4 atualizações legadas (`crm_update_deal`, `crm_update_deal_stage`, `crm_update_person`, `crm_update_organization`) | Não concede `crm:create` nem `crm:enrich`. |
+| `crm:write` | Atualizações legadas (`crm_update_deal`, `crm_update_deal_stage`, `crm_update_person`, `crm_update_organization`) e status de negócio (`crm_update_deal_status`) | Não concede `crm:create` nem `crm:enrich`. |
 | `crm:create` | 4 criações tipadas (`crm_create_organization`, `crm_create_person`, `crm_create_deal`, `crm_create_task`) | Exige `requestId` e passa pelo executor reservado com leitura `GET` de confirmação. |
 | `crm:enrich` | 4 enriquecimentos (`crm_enrich_organization`, `crm_enrich_person`, `crm_enrich_deal`, `crm_update_task`) | Exige `requestId` e validação de campos/catálogo. |
 | `crm:create`, `crm:enrich` ou `crm:write` | `crm_retry_operation` | Qualquer um dos três lista a ferramenta; a chamada exige o escopo que criou a operação direta e o mesmo usuário (`userId`), de qualquer cliente OAuth. |

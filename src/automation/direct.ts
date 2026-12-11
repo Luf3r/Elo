@@ -13,11 +13,13 @@ import {
 import { createCatalogSnapshot } from '../agendor/crm/catalog';
 import * as mutation from '../agendor/crm/mutation-schemas';
 import {
+  invalidInput,
   parseInput,
   updateOrganizationInput,
   updatePersonInput,
   updateDealInput,
   updateDealStageInput,
+  updateDealStatusInput,
 } from '../agendor/crm/schemas';
 import { accountState } from './state/budget';
 import { automationActor, persistWorkflow, readWorkflow } from './service';
@@ -42,7 +44,8 @@ export type DirectToolName =
   | 'crm_update_organization'
   | 'crm_update_person'
   | 'crm_update_deal'
-  | 'crm_update_deal_stage';
+  | 'crm_update_deal_stage'
+  | 'crm_update_deal_status';
 const requestId = z.string().trim().min(1).max(200);
 const patches = {
   crm_enrich_organization: mutation.enrichOrganizationSchema,
@@ -53,6 +56,7 @@ const patches = {
   crm_update_person: updatePersonInput,
   crm_update_deal: updateDealInput,
   crm_update_deal_stage: updateDealStageInput,
+  crm_update_deal_status: updateDealStatusInput,
 } as const;
 const creation = {
   crm_create_organization: z.strictObject({ requestId, record: mutation.createOrganizationSchema }),
@@ -73,6 +77,7 @@ const kind = {
   crm_update_person: 'legacy_update_person',
   crm_update_deal: 'legacy_update_deal',
   crm_update_deal_stage: 'legacy_update_stage',
+  crm_update_deal_status: 'legacy_update_status',
 } as const;
 
 /** Explicit direct calls become one server-authorized command. They retain the
@@ -132,6 +137,8 @@ export async function executeDirectCommand(
     : input.parent
       ? `crm:${input.parent.kind}:${input.parent.id}`
       : `direct:${caller.clientId}:${input.requestId}`;
+  // A loss reason must exist in Agendor before anything is reserved or sent.
+  if (name === 'crm_update_deal_status') await requireKnownLossReason(env, input.patch, signal);
   const lease = await repo.reserveWork({
     requestId: 'direct:' + input.requestId,
     target: { kind: 'customer', customerId },
@@ -227,6 +234,15 @@ export async function executeDirectCommand(
     directExecutionDeps(env, { basis, requestId: input.requestId, catalog, digest, signal }),
   );
   return settleDirectResult(env, result);
+}
+
+async function requireKnownLossReason(env: Env, patch: Record<string, unknown> | undefined, signal?: AbortSignal) {
+  const id = (patch?.lossReason as { id?: number } | undefined)?.id;
+  if (id === undefined) return;
+  const reads = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
+  const reasons = await reads.getConfiguration({ section: 'lossReasons' });
+  if (!reasons.items.some((item) => (item as { id?: unknown }).id === id))
+    invalidInput('Unknown lossReason id; list them with crm_get_configuration section lossReasons.');
 }
 
 /** Executor dependencies of a direct command: the stored command and its parent are re-read before each send. */
