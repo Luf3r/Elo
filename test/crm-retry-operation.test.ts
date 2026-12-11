@@ -270,4 +270,55 @@ describe('crm_retry_operation', () => {
     });
     expect(puts).toBe(2);
   });
+
+  it('lists the parent tasks with the date bound Agendor requires before resending a task', async () => {
+    const listings: URL[] = [];
+    let posts = 0;
+    const task = {
+      id: 880,
+      text: 'Call back about proposal 1582',
+      type: 'WhatsApp',
+      dueDate: '2026-12-15T13:00:00Z',
+      assignedUsers: [{ id: 1 }],
+      deal: { id: 5 },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url);
+        if (request.method === 'POST') {
+          if (++posts === 1) return new Response('', { status: 429, headers: { 'Retry-After': '1' } });
+          return Response.json({ data: task });
+        }
+        if (url.pathname.endsWith('/deals/5/tasks')) {
+          listings.push(url);
+          return Response.json({ data: [], links: { next: null } });
+        }
+        if (url.pathname.endsWith('/users'))
+          return Response.json({ data: [{ id: 1, name: 'Owner', active: true }], links: { next: null } });
+        if (url.pathname.endsWith('/tasks/880')) return Response.json({ data: task });
+        return Response.json({ data: { id: 5, title: 'Deal' } });
+      }),
+    );
+    const env = budgetedEnv();
+    const queued = await executeDirectCommand(env, actor, 'crm_create_task', {
+      requestId: 'task-1582',
+      parent: { kind: 'deal', id: 5 },
+      record: {
+        text: 'Call back about proposal 1582',
+        type: 'WHATSAPP',
+        assigned_users: [1],
+        due_date: '2026-12-15T13:00:00Z',
+      },
+    });
+    await exhaust(env, queued.operationId, { legacy: true });
+    await expect(retryDirectOperation(env, actor, { operationId: queued.operationId })).resolves.toMatchObject({
+      state: 'applied',
+      retried: true,
+      evidence: 'no_effect_found',
+    });
+    expect(posts).toBe(2);
+    expect(listings).toHaveLength(1);
+    expect(Date.parse(listings[0]!.searchParams.get('updatedDateGt')!)).toBeLessThan(Date.now());
+  });
 });

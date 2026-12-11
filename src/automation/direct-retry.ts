@@ -84,7 +84,9 @@ async function findPossibleEffects(
     kind = 'person';
     field = 'name';
     const email = normalized(record(payload.contact)?.email);
-    if (email) alternate = (item) => normalized(record(item.contact)?.email) === email;
+    // Agendor reads the e-mail back under `contact.email` and, for some people, also at the top level.
+    if (email)
+      alternate = (item) => normalized(record(item.contact)?.email) === email || normalized(item.email) === email;
   } else if (command.kind === 'create_deal' && (parent?.kind === 'organization' || parent?.kind === 'person')) {
     const filter = parent.kind === 'organization' ? { organizationId: parent.id } : { personId: parent.id };
     list = (page) => reads.searchDeals({ ...filter, createdAtGt, page, perPage: 100 });
@@ -97,7 +99,9 @@ async function findPossibleEffects(
         : parent.kind === 'person'
           ? { personId: parent.id }
           : { organizationId: parent.id };
-    list = (page) => reads.listTasks({ ...filter, page, perPage: 100 });
+    // Agendor requires a date bound on task listings (`updatedDateGt`, at most 31 days back); a task
+    // created since the bound was also updated since it.
+    list = (page) => reads.listTasks({ ...filter, updatedDateGt: createdAtGt, page, perPage: 100 });
     kind = 'task';
     field = 'text';
   } else return;
