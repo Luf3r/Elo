@@ -115,6 +115,30 @@ describe('crm_retry_operation', () => {
     expect(audit.entries.map((e) => e.action)).toContain('operation_retried');
   });
 
+  it('points reconciliation of a direct write proven without effect to crm_retry_operation', async () => {
+    const { state } = agendor([{ id: 500, title: 'Another proposal' }]);
+    const env = budgetedEnv();
+    const queued = await executeDirectCommand(env, actor, 'crm_create_deal', input);
+    await exhaust(env, queued.operationId, { legacy: true });
+    state.accept = true;
+    const posts = state.posts;
+    // The operator reconciles from another OAuth client of the same person, as ChatGPT did.
+    const manager = createAutomationService(env, {
+      ...actor,
+      clientId: 'manager-client',
+      scopes: ['automation:manage', 'chat:read', 'crm:read'],
+    });
+    const reconciled = await manager.reconcileOperation({ operationId: queued.operationId });
+    expect(reconciled).toMatchObject({ state: 'review', reconciled: false });
+    expect(reconciled.pendingReasons).toContain('RETRY_AVAILABLE');
+    expect(state.posts).toBe(posts);
+    expect((await accountState(env).getOperation(queued.operationId))?.status.state).toBe('review');
+    await expect(retryDirectOperation(env, actor, { operationId: queued.operationId })).resolves.toMatchObject({
+      state: 'applied',
+      retried: true,
+    });
+  });
+
   it('keeps the operation in review when a deal with the same title may be an earlier attempt', async () => {
     const { state } = agendor([{ id: 640, title: '  proposal 1582 ' }]);
     const env = budgetedEnv();

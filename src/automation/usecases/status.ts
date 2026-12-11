@@ -99,6 +99,9 @@ export async function reconcileOperation(ctx: WorkflowContext, raw: unknown) {
     const status = await ctx.repository.getOperation(operationId);
     return { ...status!.status, reconciled: false, released };
   }
+  // A direct write proven without effect is not released: crm_retry_operation sends it again under
+  // a fresh lease and authorization. Say so, since the read-only reasons alone suggest a dead end.
+  if (pending.length && !blocked && workflow.direct) pending.push('RETRY_AVAILABLE');
   if (pending.length)
     return {
       ...operation.status,

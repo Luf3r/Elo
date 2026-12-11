@@ -35,6 +35,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **Reconciliação aponta para `crm_retry_operation`**: em 2026-12-11, já na 0.6.3, `automation_reconcile_operation` das escritas diretas paradas (propostas 1582, 1679 e 1722) respondia só `UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN`, e o agente concluiu que não havia caminho de recuperação. Agora, quando a leitura prova que nenhuma tentativa de uma escrita direta chegou ao CRM, a resposta inclui `RETRY_AVAILABLE`, indicando que `crm_retry_operation` pode reenviá-la. Nada é enviado pela reconciliação.
+
 ## [0.6.4] — 2026-12-11
 
 - **Causa da falha de `crm_update_deal_stage` (negócio 1540, 2026-12-11)**: o payload estava certo (`{ dealStage: 4, funnel: 535161, checkRequiredFields: true }`, sequência e funil, como o OpenAPI do Agendor pede). Testado depois, com autorização, nas propostas 1540 e 1582: o Agendor responde `409` com `required_fields: ['value']` "para a etapa Análise Interna (aprovação)", embora os negócios tenham valor (4900 e 1025). É uma recusa da verificação de campos obrigatórios do próprio Agendor, que considera `value` vazio. O executor tratava qualquer erro do `PUT` legado, exceto `429`, como efeito incerto, e a ferramenta devolvia `UPSTREAM_UNAVAILABLE` `503` genérico, sem `operationId`.
