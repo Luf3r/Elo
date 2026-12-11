@@ -20,12 +20,25 @@ Contrato vigente e limites do adaptador `src/agendor/crm/`.
 - **Paginação**: `page` e `perPage` (máximo `100`). Só avance paginação com continuação explícita.
 - **Buscas por prefixo**: filtros como nome, e-mail, CPF e CNPJ na API CRM operam por prefixo em vários endpoints; sempre compare os campos retornados localmente por igualdade normalizada antes de assumir vínculo de identidade.
 - **Tarefas (`crm_list_tasks`)**: toda consulta de tarefas (genérica ou filtrada por empresa/pessoa/negócio) exige `updatedDateGt` em formato ISO 8601 dentro dos últimos **31 dias**, conforme comportamento observado na API real.
-- **Catálogo (`crm_get_configuration`)**: consulta seções fixas (`/funnels`, `/deal_stages`, `/users`, `/products`, `/lead_origins`, `/categories`, `/sectors`, `/custom_fields/{entity}`, cidades por UF). `stages` exige `funnelId`; `customFields` exige `entityType` (`organizations`, `people`, `deals`, `products`); somente `products` possui paginação documentada. Nunca infira unicidade a partir de catálogo parcial.
+- **Catálogo (`crm_get_configuration`)**: consulta seções fixas (`/funnels`, `/deal_stages`, `/users`, `/products`, `/lead_origins`, `/categories`, `/sectors`, `/custom_fields/{entity}`, `/loss_reasons` como `lossReasons`, cidades por UF). `stages` exige `funnelId`; `customFields` exige `entityType` (`organizations`, `people`, `deals`, `products`); somente `products` possui paginação documentada. Nunca infira unicidade a partir de catálogo parcial.
 
 ## Escrita, criação e enriquecimento
 
 - **Separação de escopos**:
-  - `crm:write`: preserva apenas os 4 `PUT` legados (`crm_update_deal`, `crm_update_deal_stage`, `crm_update_person`, `crm_update_organization`) com payload parcial e retorno `{ id, updatedFields }`.
+  - `crm:write`: os `PUT` legados (`crm_update_deal`, `crm_update_deal_stage`, `crm_update_person`, `crm_update_organization`) e `crm_update_deal_status` (`PUT /deals/:id/status`), com payload parcial. O retorno mantém `{ id, updatedFields }` e acrescenta o recibo da operação (`operationId`, `requestId`, `state`, `receipts`, `pendingReasons`; ver "Contrato das atualizações" abaixo).
+
+### Contrato das atualizações (`crm:write`, desde a versão não publicada após a 0.6.3)
+
+Verificado contra o OpenAPI do Agendor V3 (`/v3/swagger.json`) e por `GET` reais em 2026-12-11.
+
+- **Etapa (`crm_update_deal_stage`)**: `PUT /deals/:id/stage` com `{ dealStage, funnel?, checkRequiredFields: true }`. `dealStage` é a **sequência** da etapa no funil (1 = primeira), não o ID da etapa; `funnel` é obrigatório quando o funil não é o padrão. Confirmação por leitura: `dealStage.sequence` e `dealStage.funnel.id`.
+- **Status (`crm_update_deal_status`)**: entrada `{ status: 'won' | 'lost' | 'ongoing', lossReason?: { id, description? }, endDate?: 'YYYY-MM-DD' }`, enviada como `{ dealStatusText, lossReason?, endTime?, checkRequiredFields: true }`. `lossReason` só com `lost`, e o ID precisa existir em `GET /loss_reasons` (conferido antes de reservar; senão `INVALID_INPUT`). `endDate` só com `won`/`lost`, enviada ao meio-dia UTC para o fuso da conta não trocar o dia. Responsável, etapa, valor e demais campos não são enviados. `wonAt`/`lostAt` são carimbados pelo Agendor. Confirmação por leitura: `dealStatus.id` (1 em andamento, 2 ganho, 3 perdido), `wonAt` ou `lostAt` preenchido, `lossReason.id`/`description` e o dia de `endTime` quando pedidos. Para mover e ganhar, chame primeiro a etapa e depois o status.
+- **`requestId` opcional** em todas as atualizações: repetir a chamada com o mesmo `requestId` e o mesmo patch devolve a mesma operação, sem novo envio; patch diferente devolve `CONFLICT`. Sem `requestId`, o servidor gera um por chamada, como antes.
+- **Resultado**: `applied` devolve o recibo sem erro; `queued` (orçamento compartilhado, nada enviado) devolve o recibo com `recovery: 'automation_get_operation'`. Os demais estados devolvem erro com `error` e `operation` (`operationId`, `requestId`, `state`, `receipts` com `commandKey` e `crmRef`, `pendingReasons`, `recovery`):
+  - recusa do Agendor (HTTP 400, 403, 404, 409 ou 422, por exemplo campo obrigatório da etapa/status vazio): `UPSTREAM_REJECTED` (`status: 422`), estado `review`, `pendingReasons` com `UPSTREAM_REJECTED` e o código (`UPSTREAM_FORBIDDEN`, ...). Nada mudou no CRM; corrija a causa e use `crm_retry_operation`. O corpo do erro do Agendor não é repassado;
+  - envio sem resposta conclusiva (5xx, timeout): `UPSTREAM_UNAVAILABLE`, estado `uncertain`, `recovery: 'automation_reconcile_operation'`;
+  - leitura posterior que não confirma: `UPSTREAM_UNAVAILABLE`, estado `review`/`uncertain` com `crmRef` no recibo.
+  `retryable` passou a ser `false` nesses casos: a chamada não deve ser repetida às cegas.
   - `crm:create`: `crm_create_organization`, `crm_create_person`, `crm_create_deal`, `crm_create_task`. Exigem `requestId`.
   - `crm:enrich`: `crm_enrich_organization`, `crm_enrich_person`, `crm_enrich_deal`, `crm_update_task`. Exigem `requestId`.
 - **Conferência pós-escrita e limites conhecidos**:

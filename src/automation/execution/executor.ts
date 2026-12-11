@@ -3,12 +3,13 @@ import type { AuthorizedPlan, MutationCommand, OperationReceipt, OperationStatus
 import type { AsyncRepository, ExecutionCommand, ExecutionOperation } from '../operations';
 import { authorizedPlanSchema } from '../schemas';
 import { checkedReceipt, reconcileCommand, resolvedTarget, type ReconciliationReads } from './reconciliation';
-import { safeError } from '../../shared/errors';
+import { safeError, type SafeError } from '../../shared/errors';
+import { logEvent } from '../../shared/logger';
 
 export interface ExecutionDeps {
   legacy?: Pick<
     import('../../agendor/crm/types').AgendorCrmClient,
-    'updateOrganization' | 'updatePerson' | 'updateDeal' | 'updateDealStage'
+    'updateOrganization' | 'updatePerson' | 'updateDeal' | 'updateDealStage' | 'updateDealStatus'
   >;
   repository: AsyncRepository;
   basis: PlanBasis;
@@ -40,13 +41,15 @@ async function dispatch(ledger: ExecutionCommand, deps: ExecutionDeps): Promise<
     case 'legacy_update_organization':
     case 'legacy_update_person':
     case 'legacy_update_deal':
-    case 'legacy_update_stage': {
+    case 'legacy_update_stage':
+    case 'legacy_update_status': {
       if (!deps.legacy) throw Error('LEGACY_ADAPTER_UNAVAILABLE');
       const method = {
         legacy_update_organization: 'updateOrganization',
         legacy_update_person: 'updatePerson',
         legacy_update_deal: 'updateDeal',
         legacy_update_stage: 'updateDealStage',
+        legacy_update_status: 'updateDealStatus',
       } as const;
       const result = await deps.legacy[method[c.kind]](c.target.id, c.patch);
       return { state: 'confirmed', ref: { kind: c.target.kind, id: result.id }, returnedFields: c.patch };
@@ -86,9 +89,30 @@ async function status(
   return deps.repository.setOperationStatus(operation.operationId, {
     operationId: operation.operationId,
     state,
-    receipts: [],
-    pendingReasons,
+    receipts: await ledgerReceipts(operation, deps.repository),
+    pendingReasons: [...new Set(pendingReasons)],
   });
+}
+
+/** The receipt of each command this operation holds, so a caller learns its commandKey and CRM record. */
+export async function ledgerReceipts(
+  operation: ExecutionOperation,
+  repository: Pick<AsyncRepository, 'getExecutionCommand'>,
+): Promise<OperationReceipt[]> {
+  const receipts: OperationReceipt[] = [];
+  for (const command of operation.input.authorization.plan.orderedCommands) {
+    const ledger = await repository.getExecutionCommand(command.commandKey);
+    if (ledger?.operationId === operation.operationId) receipts.push(ledger.receipt);
+  }
+  return receipts;
+}
+
+/**
+ * Agendor answered the write with a client error: it validated and refused it, so nothing changed.
+ * 408 (timeout) and 429 (rate limit) are not refusals of the content and are handled apart.
+ */
+export function refusedByUpstream(error: SafeError): boolean {
+  return error.status !== undefined && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
 }
 
 /** Interactive calls and Queue redelivery share durable attempt claims. Only a
@@ -157,12 +181,23 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
     } catch (error) {
       // Adapter throws occur before sending. Only its explicit rate-limit
       // failure is known safe; arbitrary throws may represent a process loss.
+      // A legacy PUT that Agendor answered with a client error (400/422 for invalid input or missing
+      // required fields, 403, 404, 409) was refused without effect: report the refusal, never an outage.
       const safe = safeError(error);
       outcome =
         safe.code === 'UPSTREAM_RATE_LIMITED'
           ? { state: 'rejected', code: safe.code, retryAfterSeconds: safe.retryAfterSeconds }
-          : { state: 'uncertain', reason: 'UPSTREAM_UNAVAILABLE' };
+          : refusedByUpstream(safe)
+            ? { state: 'rejected', code: safe.code }
+            : { state: 'uncertain', reason: safe.code };
     }
+    if (outcome.state !== 'confirmed')
+      logEvent('warn', 'crm_write_not_confirmed', {
+        kind: command.kind,
+        outcome: outcome.state,
+        code: outcome.state === 'rejected' ? outcome.code : outcome.reason,
+        attempt: sending.attempts,
+      });
     if (outcome.state === 'rejected' && outcome.code === 'UPSTREAM_RATE_LIMITED') {
       const delay = Math.max(0, outcome.retryAfterSeconds ?? Math.min(300, 10 * 2 ** (sending.attempts - 1)));
       await deps.repository.finishDispatch(command.commandKey, sending.token!, {
@@ -182,9 +217,14 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
         state: outcome.state === 'uncertain' ? 'uncertain' : 'review',
         receipt: receipt(sending, outcome.state === 'uncertain' ? 'uncertain' : 'rejected'),
       });
-      return status(operation, deps, outcome.state === 'uncertain' ? 'uncertain' : 'review', [
-        outcome.state === 'uncertain' ? 'UPSTREAM_EFFECT_UNCERTAIN' : 'UPSTREAM_REJECTED',
-      ]);
+      return status(
+        operation,
+        deps,
+        outcome.state === 'uncertain' ? 'uncertain' : 'review',
+        outcome.state === 'uncertain'
+          ? ['UPSTREAM_EFFECT_UNCERTAIN', outcome.reason]
+          : ['UPSTREAM_REJECTED', outcome.code],
+      );
     }
     let checked: OperationReceipt | undefined;
     try {

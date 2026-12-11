@@ -156,6 +156,7 @@ export const catalogPageSchema: z.ZodType<CatalogPage> = z.strictObject({
     'categories',
     'sectors',
     'cities',
+    'lossReasons',
   ]),
   entityType: z.enum(['organizations', 'people', 'deals', 'products']).optional(),
   funnelId: positiveId.optional(),

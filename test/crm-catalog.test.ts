@@ -148,6 +148,7 @@ describe('bounded CRM catalog', () => {
     [{ section: 'products', page: 2, perPage: 1 }, '/v3/products', { page: '2', per_page: '1' }],
     [{ section: 'customFields', entityType: 'people' }, '/v3/custom_fields/people', {}],
     [{ section: 'origins' }, '/v3/lead_origins', {}],
+    [{ section: 'lossReasons' }, '/v3/loss_reasons', {}],
     [{ section: 'categories' }, '/v3/categories', {}],
     [{ section: 'sectors' }, '/v3/sectors', {}],
     [{ section: 'cities', state: 'MT' }, '/v3/states/MT/cities', {}],

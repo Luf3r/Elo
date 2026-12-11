@@ -36,6 +36,39 @@ export const updateDealStageInput = z.strictObject({
   dealStage: z.number().int().positive().max(2_147_483_647),
   funnel: z.number().int().positive().max(2_147_483_647).optional(),
 });
+/**
+ * Status change of an existing deal. Agendor V3 `PUT /deals/:id/status` takes `dealStatusText`
+ * (`ongoing`, `won`, `lost`); `lossReason` only applies to a lost deal and `endTime` is the closing date
+ * that Agendor keeps apart from the `wonAt`/`lostAt` stamps it sets itself.
+ */
+export const updateDealStatusInput = z
+  .strictObject({
+    status: z.enum(['won', 'lost', 'ongoing']).describe('won (Ganho), lost (Perdido) or ongoing (reopen).'),
+    lossReason: z
+      .strictObject({
+        id: z
+          .number()
+          .int()
+          .positive()
+          .max(2_147_483_647)
+          .describe('Loss reason ID (crm_get_configuration lossReasons).'),
+        description: updateText(1000).min(1).optional(),
+      })
+      .optional()
+      .describe('Only with status lost.'),
+    endDate: z.iso
+      .date()
+      .optional()
+      .describe('Closing date YYYY-MM-DD. Only with won or lost; Agendor keeps its own wonAt/lostAt stamps.'),
+  })
+  .refine((value) => value.status === 'lost' || value.lossReason === undefined, {
+    message: 'lossReason is accepted only with status lost.',
+    path: ['lossReason'],
+  })
+  .refine((value) => value.status !== 'ongoing' || value.endDate === undefined, {
+    message: 'endDate is accepted only with status won or lost.',
+    path: ['endDate'],
+  });
 export const updatePersonInput = nonEmptyPatch({
   name: updateText(150).min(1).optional(),
   role: updateText(150).optional(),

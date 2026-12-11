@@ -28,6 +28,7 @@ it('keeps Chat tools disabled even when a Chat token is supplied', async () => {
       'crm_search_people',
       'crm_update_deal',
       'crm_update_deal_stage',
+      'crm_update_deal_status',
       'crm_update_organization',
       'crm_update_person',
     ].sort(),

@@ -63,6 +63,7 @@ export interface AgendorCrmClient {
   getConfiguration(input: ConfigurationInput): Promise<CatalogPage>;
   updateDeal(id: number, fields: unknown): Promise<UpdateResult>;
   updateDealStage(id: number, fields: unknown): Promise<UpdateResult>;
+  updateDealStatus(id: number, fields: unknown): Promise<UpdateResult>;
   updatePerson(id: number, fields: unknown): Promise<UpdateResult>;
   updateOrganization(id: number, fields: unknown): Promise<UpdateResult>;
 }

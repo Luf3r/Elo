@@ -41,6 +41,7 @@ const REQUIRED_TOOLS = [
 const OPTIONAL_TOOLS = [
   'crm_update_deal',
   'crm_update_deal_stage',
+  'crm_update_deal_status',
   'crm_update_person',
   'crm_update_organization',
   'crm_get_person',
