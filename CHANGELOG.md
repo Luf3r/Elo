@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.6.3` | `0ed7dce` | `fc95191b-7bf0-4d0e-ba7d-85946c943fec` | 2026-12-11 | `crm_retry_operation`, reconciliação esperando o orçamento, liberação de comandos sem efeito e operações acessíveis após reconectar o conector; rollout 50/100% a partir do staging |
 | `0.6.2` | `a1dbfe3` | `52ada45d-c4d8-4f25-ae4f-3f0276981113` | 2026-12-11 | `test:contract` e `verify:mcp` voltam a funcionar contra a produção, comandos recusados antes do envio informam `COMMAND_NEVER_SENT`; rollout 50/100% a partir do staging |
 | `0.6.1` | `8ea6c6e` | `bd2fef54-1d1b-46b9-aad7-59519832795d` | 2026-12-10 | Leituras e escritas diretas do MCP esperam pelo orçamento compartilhado, `retryAfterSeconds` nos erros e `crm_update_*` enfileirados respondem `queued`; rollout 10/50/100% a partir do staging |
 | `0.6.0` | `d1a3a2f` | `39172883-1e04-4e3b-9234-89a1442fe017` | 2026-12-10 | `automation_reconcile_operation` e hidratação do negócio pelo recibo de criação; rollout 10/50/100% a partir do staging |
@@ -33,6 +34,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+## [0.6.4] — 2026-12-11
 
 - **Causa da falha de `crm_update_deal_stage` (negócio 1540, 2026-12-11)**: o payload estava certo (`{ dealStage: 4, funnel: 535161, checkRequiredFields: true }`, sequência e funil, como o OpenAPI do Agendor pede). Testado depois, com autorização, nas propostas 1540 e 1582: o Agendor responde `409` com `required_fields: ['value']` "para a etapa Análise Interna (aprovação)", embora os negócios tenham valor (4900 e 1025). É uma recusa da verificação de campos obrigatórios do próprio Agendor, que considera `value` vazio. O executor tratava qualquer erro do `PUT` legado, exceto `429`, como efeito incerto, e a ferramenta devolvia `UPSTREAM_UNAVAILABLE` `503` genérico, sem `operationId`.
 - **Recusa do Agendor deixa de parecer indisponibilidade**: resposta `400`, `403`, `404`, `409` ou `422` a um `PUT` legado agora é recusa sem efeito: operação em `review` com `UPSTREAM_REJECTED` e o código, erro `UPSTREAM_REJECTED` (`422`, `retryable: false`). `5xx` e timeout continuam incertos, agora com o código em `pendingReasons`. O log `crm_write_not_confirmed` registra tipo de comando, resultado e código (sem dados do cliente).
