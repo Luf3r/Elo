@@ -33,6 +33,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 ## [Não publicado]
 
 - **`test:contract` volta a chamar o Agendor**: os testes de contrato do CRM e do Chat criavam o cliente sem o binding `AUTOMATION_STATE` e falhavam todos com `Shared request budget unavailable.` antes de qualquer requisição. Agora recebem o binding do Worker de teste e aguardam o orçamento compartilhado como as leituras interativas do MCP (`INTERACTIVE_BUDGET_MAX_WAIT_MS`), em vez de falhar quando a janela de 4 reservas a cada `10 s` se esgota. Nenhum código de `src/` mudou.
+- **`verify:mcp` aceita `automation_reconcile_operation`**: a ferramenta publicada na `0.6.0` não estava na lista de ferramentas conhecidas do script, que falhava com `Unexpected MCP tool is exposed.` contra a produção. Um teste em `test/docs-tools.test.mjs` passa a exigir que toda ferramenta de [docs/tools.md](docs/tools.md) esteja nessa lista.
 
 ## [0.6.1] — 2026-12-10
 

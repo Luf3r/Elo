@@ -73,7 +73,11 @@ const OPTIONAL_TOOLS = [
   'crm_enrich_person',
   'crm_enrich_deal',
   'crm_update_task',
+  'automation_reconcile_operation',
 ] as const;
+
+/** Every tool verify:mcp accepts in tools/list; anything else fails the verification. */
+export const KNOWN_TOOLS: readonly string[] = [...REQUIRED_TOOLS, ...OPTIONAL_TOOLS];
 
 /** Run end-to-end read-only MCP verification via the pinned Inspector CLI without leaking credentials. */
 export async function verifyMcp(): Promise<void> {
@@ -162,10 +166,7 @@ export async function verifyMcp(): Promise<void> {
     'Required production tools are missing.',
   );
   assert(
-    names.every(
-      (name) =>
-        (REQUIRED_TOOLS as readonly string[]).includes(name) || (OPTIONAL_TOOLS as readonly string[]).includes(name),
-    ),
+    names.every((name) => KNOWN_TOOLS.includes(name)),
     'Unexpected MCP tool is exposed.',
   );
 
