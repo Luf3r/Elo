@@ -138,7 +138,9 @@ export async function executeDirectCommand(
     actor: caller,
     payloadDigest: digest,
   });
-  const crm = createAgendorCrmClient(env, { signal });
+  // Verification reads wait a full budget window: a deferred read after a successful POST leaves the
+  // write unconfirmed. The post-write read still ends well within the 30 s claimed-send deadline.
+  const crm = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
   // Catalog reads run before any command is claimed, so they can wait a full window.
   const catalogReads = createAgendorCrmClient(env, { signal, budgetWaitMs: INTERACTIVE_BUDGET_MAX_WAIT_MS });
   let catalog: CatalogSnapshot = createCatalogSnapshot({ accountId: TENANT_ACCOUNT_KEY, pages: [] });
@@ -245,7 +247,8 @@ export async function executeDirectCommand(
       return [];
     },
   });
-  if (result.state === 'applied') await repo.completeDirectOperation(result.operationId);
+  if (result.state === 'applied' || result.state === 'review' || result.state === 'authorization_expired')
+    await repo.completeDirectOperation(result.operationId);
   if (result.state === 'queued')
     await enqueueOperation(result.operationId, {
       repository: repo,

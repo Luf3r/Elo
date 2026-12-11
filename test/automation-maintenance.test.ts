@@ -243,10 +243,15 @@ it('uses increasing backoff when 429 omits Retry-After, and keeps a referenced e
     await runPlan(f.authorization, f.deps);
   }
   expect(f.write).toHaveBeenCalledTimes(5);
-  expect((await f.stub.getExecutionCommand('company-create'))?.state).toBe('review');
+  const exhausted = await f.stub.getExecutionCommand('company-create');
+  expect(exhausted).toMatchObject({ state: 'review', neverSent: true });
   expect((await f.stub.listReviews({ limit: 20 }, f.deps.basis.lease.owner)).reviews).toEqual(
-    expect.arrayContaining([expect.objectContaining({ reasons: ['ATTEMPTS_EXHAUSTED'] })]),
+    expect.arrayContaining([expect.objectContaining({ reasons: ['ATTEMPTS_EXHAUSTED', 'COMMAND_NEVER_SENT'] })]),
   );
+  // Resuming does not send again and keeps saying that nothing reached the CRM.
+  const resumed = await runPlan(f.authorization, f.deps);
+  expect(resumed).toMatchObject({ state: 'review', pendingReasons: ['COMMAND_NEVER_SENT'] });
+  expect(f.write).toHaveBeenCalledTimes(5);
 });
 
 it('preserves already published customer facts when a later conversation contributes only a new demand', async () => {

@@ -131,6 +131,38 @@ describe('direct coordinated CRM tools', () => {
       ).state,
     ).toBe('applied');
   });
+  it('releases the organization when a direct creation ends in review', async () => {
+    let posts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        if (request.method === 'POST') {
+          posts++;
+          if (posts === 1) return Response.json({ errors: ['Synthetic validation failure'] }, { status: 422 });
+          return Response.json({ data: { id: 501, title: 'Second deal' } });
+        }
+        if (path.endsWith('/deals/501')) return Response.json({ data: { id: 501, title: 'Second deal' } });
+        return Response.json({ data: { id: 11, name: 'Synthetic Organization' } });
+      }),
+    );
+    const env = testEnv();
+    const parent = { kind: 'organization' as const, id: 11 };
+    const first = await executeDirectCommand(env, actor, 'crm_create_deal', {
+      requestId: 'deal-first',
+      parent,
+      record: { title: 'First deal' },
+    });
+    expect(first.state).toBe('review');
+    // Before, the review kept the organization busy for 10 minutes and this failed with WORK_BUSY.
+    const second = await executeDirectCommand(env, actor, 'crm_create_deal', {
+      requestId: 'deal-second',
+      parent,
+      record: { title: 'Second deal' },
+    });
+    expect(second).toMatchObject({ state: 'applied', pendingReasons: [] });
+    expect(posts).toBe(2);
+  });
   it('reconciles an uncertain operation using only GETs and its original actor', async () => {
     let sent = false;
     const fetch = vi.fn(async (request: Request) => {

@@ -45,6 +45,11 @@ export async function reconcileOperation(ctx: WorkflowContext, raw: unknown) {
       continue;
     }
     if (ledger.state === 'confirmed') continue;
+    // Every attempt was rejected before sending: there is no CRM effect to look for.
+    if (ledger.neverSent) {
+      pending.push('COMMAND_NEVER_SENT');
+      continue;
+    }
     // A command never sent has no effect to prove; reading the CRM cannot attribute one to it.
     if (ledger.attempts === 0 || !['review', 'uncertain', 'sending'].includes(ledger.state)) {
       pending.push('COMMAND_NOT_DISPATCHED');

@@ -242,6 +242,8 @@ export async function handleAutomationQueue(
       }
       const status = await resumeOperation(operation, { ...deps, defer: false });
       if (status.state === 'applied') await deps.repository.publishOperationContext(operation.operationId);
+      else if (status.state === 'review' || status.state === 'authorization_expired')
+        await deps.repository.completeDirectOperation(operation.operationId);
       if (status.state === 'queued' || status.state === 'uncertain') {
         const commands = await Promise.all(
           operation.input.authorization.plan.orderedCommands.map((c) =>

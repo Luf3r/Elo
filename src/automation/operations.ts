@@ -43,6 +43,8 @@ export interface ExecutionCommand {
   receipt: OperationReceipt;
   fence: number;
   reservationVersion: number;
+  /** Review reached only through known pre-send rejections: no attempt can have reached the CRM. */
+  neverSent?: true;
 }
 export const executionOperationSchema: z.ZodType<ExecutionOperation> = z.strictObject({
   operationId: z.string().min(1).max(200),
@@ -62,6 +64,7 @@ export const executionCommandSchema: z.ZodType<ExecutionCommand> = z.strictObjec
   receipt: operationReceiptSchema,
   fence: z.number().int().positive(),
   reservationVersion: z.number().int().positive(),
+  neverSent: z.literal(true).optional(),
 });
 export { canonical };
 export async function payloadDigest(value: unknown): Promise<string> {
@@ -247,7 +250,9 @@ export class OperationsStore {
       if (!operation || !command || command.operationId !== operationId) throw Error('OPERATION_UNAVAILABLE');
       if (!['ready', 'retry'].includes(command.state) || command.nextAttemptAt > Date.now()) return;
       if (command.attempts >= 5) {
+        // Only `retry` results lead back here, and each one is a known rejection before sending.
         command.state = 'review';
+        command.neverSent = true;
         command.receipt.state = 'review';
         this.putCommand(command);
         return;
@@ -279,6 +284,9 @@ export class OperationsStore {
       const command = this.getExecutionCommand(commandKey);
       if (!command || command.token !== token || command.state !== 'sending') throw Error('DISPATCH_FENCED');
       command.state = result.state === 'retry' && command.attempts >= 5 ? 'review' : result.state;
+      // A ledger leaves `retry` for any other result and never returns to it, so exhausting the
+      // attempts from `retry` proves that every attempt was rejected before reaching the CRM.
+      if (result.state === 'retry' && command.state === 'review') command.neverSent = true;
       command.receipt = { ...result.receipt, state: command.state === 'retry' ? 'reserved' : command.state };
       command.nextAttemptAt = result.retryAt ?? 0;
       delete command.token;
@@ -362,6 +370,7 @@ export type ExecutionRepository = Pick<
   | 'setOperationStatus'
 > & {
   publishOperationContext(operationId: string): boolean;
+  completeDirectOperation(operationId: string): void;
 };
 export type AsyncRepository = {
   [K in keyof ExecutionRepository]: (
