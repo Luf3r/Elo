@@ -120,4 +120,5 @@ export type MutationOutcome =
       state: 'rejected';
       code: import('../errors').ErrorCode | 'COLLECTION_WRITE_UNVERIFIED';
       retryAfterSeconds?: number;
+      requiredFields?: string[];
     };

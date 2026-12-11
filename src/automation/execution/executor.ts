@@ -188,7 +188,11 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
         safe.code === 'UPSTREAM_RATE_LIMITED'
           ? { state: 'rejected', code: safe.code, retryAfterSeconds: safe.retryAfterSeconds }
           : refusedByUpstream(safe)
-            ? { state: 'rejected', code: safe.code }
+            ? {
+                state: 'rejected',
+                code: safe.code,
+                ...(safe.requiredFields ? { requiredFields: safe.requiredFields } : {}),
+              }
             : { state: 'uncertain', reason: safe.code };
     }
     if (outcome.state !== 'confirmed')
@@ -223,7 +227,11 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
         outcome.state === 'uncertain' ? 'uncertain' : 'review',
         outcome.state === 'uncertain'
           ? ['UPSTREAM_EFFECT_UNCERTAIN', outcome.reason]
-          : ['UPSTREAM_REJECTED', outcome.code],
+          : [
+              'UPSTREAM_REJECTED',
+              outcome.code,
+              ...(outcome.requiredFields ?? []).map((field) => `REQUIRED_FIELD:${field}`),
+            ],
       );
     }
     let checked: OperationReceipt | undefined;

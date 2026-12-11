@@ -49,7 +49,7 @@ export async function executeCoordinatedWrite(
     const receipt = result.receipts[0];
     const operation = {
       id,
-      updatedFields: Object.keys(patch),
+      updatedFields: Object.keys(patch).filter((key) => key !== 'checkRequiredFields'),
       operationId: result.operationId,
       requestId,
       state: result.state,
@@ -67,11 +67,13 @@ export async function executeCoordinatedWrite(
         message: 'Update queued by the shared request budget and will be applied automatically. Do not repeat it.',
       });
     const refused = result.pendingReasons.includes('UPSTREAM_REJECTED');
+    const required = result.pendingReasons.filter((reason) => reason.startsWith('REQUIRED_FIELD:'));
     const error = refused
       ? {
           code: 'UPSTREAM_REJECTED',
-          message:
-            'Agendor refused the update and nothing was changed (invalid value, missing required field for the target stage or status, or no permission). Fix the cause, then use crm_retry_operation with this operationId.',
+          message: required.length
+            ? `Agendor refused the update and nothing was changed: it reports required fields as empty (${required.map((r) => r.slice(15)).join(', ')}). Fill them and use crm_retry_operation with this operationId; if they are already filled, send a new call with patch.checkRequiredFields false.`
+            : 'Agendor refused the update and nothing was changed (invalid value, missing required field for the target stage or status, or no permission). Fix the cause, then use crm_retry_operation with this operationId.',
           retryable: false,
           status: 422,
         }

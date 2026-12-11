@@ -39,6 +39,7 @@ Verificado contra o OpenAPI do Agendor V3 (`/v3/swagger.json`) e por `GET` reais
   - envio sem resposta conclusiva (5xx, timeout): `UPSTREAM_UNAVAILABLE`, estado `uncertain`, `recovery: 'automation_reconcile_operation'`;
   - leitura posterior que não confirma: `UPSTREAM_UNAVAILABLE`, estado `review`/`uncertain` com `crmRef` no recibo.
   `retryable` passou a ser `false` nesses casos: a chamada não deve ser repetida às cegas.
+- **Campos obrigatórios**: a recusa por campo obrigatório vem como `409` `{ errors: [[{ error: 'required_fields', required_fields: [...], message }]] }`. O servidor extrai só os identificadores (`REQUIRED_FIELD:value`). Em 2026-12-11 o Agendor recusou mover as propostas 1540 e 1582 de "Nova Solicitação" para "Proposta Enviada" com `value` "vazio" para a etapa intermediária "Análise Interna (aprovação)", embora o valor estivesse preenchido; mover para a etapa 3 passou, e a etapa 4 só passou com `checkRequiredFields: false`. Por isso `patch.checkRequiredFields` (padrão `true`) pode ser `false` em etapa e status. O status `won` com verificação passou normalmente e preservou etapa, valor, título e responsável; o Agendor preenche `wonAt` e, sem `endDate`, `endTime` com o momento da mudança.
   - `crm:create`: `crm_create_organization`, `crm_create_person`, `crm_create_deal`, `crm_create_task`. Exigem `requestId`.
   - `crm:enrich`: `crm_enrich_organization`, `crm_enrich_person`, `crm_enrich_deal`, `crm_update_task`. Exigem `requestId`.
 - **Conferência pós-escrita e limites conhecidos**:

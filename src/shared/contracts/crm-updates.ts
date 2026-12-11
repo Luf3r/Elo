@@ -32,9 +32,18 @@ export const updateDealInput = nonEmptyPatch({
   description: updateText(2000).optional(),
   ranking: ranking.optional(),
 });
+/**
+ * Agendor checks required fields on stage and status changes. Its check can refuse a field that is
+ * filled (seen 2026-12-11: `value` reported empty on a deal worth 4900); `false` skips it on request.
+ */
+const checkRequiredFields = z
+  .boolean()
+  .optional()
+  .describe('Default true. Send false only when every field Agendor reports as required is already filled.');
 export const updateDealStageInput = z.strictObject({
   dealStage: z.number().int().positive().max(2_147_483_647),
   funnel: z.number().int().positive().max(2_147_483_647).optional(),
+  checkRequiredFields,
 });
 /**
  * Status change of an existing deal. Agendor V3 `PUT /deals/:id/status` takes `dealStatusText`
@@ -60,6 +69,7 @@ export const updateDealStatusInput = z
       .date()
       .optional()
       .describe('Closing date YYYY-MM-DD. Only with won or lost; Agendor keeps its own wonAt/lostAt stamps.'),
+    checkRequiredFields,
   })
   .refine((value) => value.status === 'lost' || value.lossReason === undefined, {
     message: 'lossReason is accepted only with status lost.',

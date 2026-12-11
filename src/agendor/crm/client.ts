@@ -198,13 +198,10 @@ export function createAgendorCrmClient(
     },
     async updateDealStage(id, fields) {
       const validId = parseInput(updateIdInput.shape.id, id);
-      const parsed = parseInput(updateDealStageInput, fields);
-      return update(
-        `/deals/${validId}/stage`,
-        validId,
-        { ...parsed, checkRequiredFields: true },
-        updateDealStageInput.extend({ checkRequiredFields: z.literal(true) }),
-      );
+      return update(`/deals/${validId}/stage`, validId, fields, updateDealStageInput, (parsed) => ({
+        ...parsed,
+        checkRequiredFields: parsed.checkRequiredFields ?? true,
+      }));
     },
     async updateDealStatus(id, fields) {
       const validId = parseInput(updateIdInput.shape.id, id);
@@ -238,15 +235,16 @@ export function createAgendorCrmClient(
  * date is sent at noon UTC so that Agendor's account time zone cannot move it to another calendar day.
  */
 export function dealStatusPayload(fields: Record<string, unknown>): Record<string, unknown> {
-  const { status, lossReason, endDate } = fields as {
+  const { status, lossReason, endDate, checkRequiredFields } = fields as {
     status: string;
     lossReason?: { id: number; description?: string };
     endDate?: string;
+    checkRequiredFields?: boolean;
   };
   return {
     dealStatusText: status,
     ...(lossReason ? { lossReason } : {}),
     ...(endDate ? { endTime: `${endDate}T12:00:00.000Z` } : {}),
-    checkRequiredFields: true,
+    checkRequiredFields: checkRequiredFields ?? true,
   };
 }
