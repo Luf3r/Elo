@@ -135,6 +135,9 @@ async function scenario(
       coverage: { status: 'complete', pages: [1] },
     }),
   });
+  // `stale` keeps the stage write out of later reads, as a read-back that cannot prove the change.
+  const stageReadBack = { stale: false };
+  const stageWrites: { id: number; patch: { funnel: number; dealStage: number } }[] = [];
   const write = vi.fn(async (kind: 'organization' | 'person' | 'deal' | 'task', record: Record<string, unknown>) => {
     const id = ++nextId;
     records.set(id, { id, ...record });
@@ -146,6 +149,8 @@ async function scenario(
     createDeal: (parent, record) => write('deal', { dealStatus: 1, ...record, [parent.kind]: parent.id }),
     createTask: (parent, record) => write('task', { ...record, [parent.kind]: parent.id }),
     changeStage: async (id, patch) => {
+      stageWrites.push({ id, patch });
+      if (stageReadBack.stale) return { state: 'confirmed', ref: { kind: 'deal', id }, returnedFields: patch };
       // Agendor reads the stage back nested, not in the `{ funnel, dealStage }` write shape.
       records.set(id, {
         ...records.get(id),
@@ -248,6 +253,8 @@ async function scenario(
     write,
     network,
     records,
+    stageReadBack,
+    stageWrites,
     changeText: () => {
       text = 'Human changed canonical evidence';
       linked = true;
@@ -678,6 +685,87 @@ describe('synthetic agent over an authenticated MCP SDK connection', () => {
       expect(plan.orderedCommands.map((c) => c.kind)).toContain('create_deal');
       expect(await f.apply(plan, 'apply-after-preview')).toMatchObject({ state: 'applied' });
       expect(f.write.mock.calls.filter(([kind]) => kind === 'deal')).toHaveLength(1);
+      expect(f.network).not.toHaveBeenCalled();
+    } finally {
+      await f.client.close();
+    }
+  });
+
+  /** Apply create_deal + change_stage while the stage read-back stays stale, ending in review. */
+  async function stageInReview() {
+    const f = await scenario({ mode: 'apply', nativePerson: true });
+    const plan = await f.submit(scenarioAnalysis(f.work, 'person'));
+    expect(plan.orderedCommands.map((c) => c.kind)).toEqual(['create_deal', 'change_stage']);
+    f.stageReadBack.stale = true;
+    const operation = await f.apply(plan, 'stale-stage');
+    expect(operation).toMatchObject({ state: 'review', pendingReasons: ['UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN'] });
+    const dealId = operation.receipts.find((r) => r.commandKey.startsWith('deal:'))!.crmRef!.id;
+    const target = f.stageWrites[0]!.patch;
+    expect(target.dealStage).not.toBe(4);
+    // The stale read still shows the deal in another stage of the same funnel.
+    f.records.set(dealId, { ...f.records.get(dealId), dealStage: { sequence: 4, funnel: { id: target.funnel } } });
+    const readBackWritten = () =>
+      f.records.set(dealId, {
+        ...f.records.get(dealId),
+        dealStage: { sequence: target.dealStage, funnel: { id: target.funnel } },
+      });
+    return { f, operation, dealId, readBackWritten, writes: () => f.write.mock.calls.length + f.stageWrites.length };
+  }
+
+  it('reconciles an operation in review by CRM reads only, closes its review and publishes context', async () => {
+    const { f, operation, readBackWritten, writes } = await stageInReview();
+    try {
+      await expect(f.tool('automation_reconcile_operation', { operationId: 'missing' })).rejects.toThrow();
+      const sent = writes();
+      expect(await f.tool('automation_reconcile_operation', { operationId: operation.operationId })).toMatchObject({
+        reconciled: false,
+        state: 'review',
+      });
+      readBackWritten();
+      expect(await f.tool('automation_reconcile_operation', { operationId: operation.operationId })).toMatchObject({
+        reconciled: true,
+        state: 'applied',
+        contextPublished: true,
+      });
+      expect(writes()).toBe(sent);
+      const reviews = await f.tool<{ reviews: { reviewId: string }[] }>('automation_list_reviews');
+      expect(reviews.reviews.map((r) => r.reviewId)).not.toContain('operation-review:' + operation.operationId);
+      await expect(f.tool('automation_reconcile_operation', { operationId: operation.operationId })).rejects.toThrow(
+        'CONFLICT',
+      );
+      expect(await f.tool('automation_get_customer_context', { customerId: f.work.customerId })).toMatchObject({
+        version: 1,
+      });
+      expect(f.network).not.toHaveBeenCalled();
+    } finally {
+      await f.client.close();
+    }
+  });
+
+  it('hydrates the deal of an operation in review so the next cycle does not stall', async () => {
+    const { f, operation, dealId, readBackWritten, writes } = await stageInReview();
+    try {
+      await runInDurableObject(f.env.AUTOMATION_STATE.get(accountState(f.env).id), (_instance, ctx) => {
+        ctx.storage.sql.exec('UPDATE work SET expires_at = 0');
+      });
+      const next = await f.tool<{ state: string; work: PreparedWork }>('automation_prepare_sync', {
+        requestId: 'cycle-after-review',
+        target: { kind: 'conversation', conversationId: 101 },
+        mode: 'apply',
+      });
+      expect(next.work.snapshot.deals?.map((d) => d.ref.id)).toEqual([dealId]);
+      const plan = await f.submit(scenarioAnalysis(next.work, 'person'), next.work);
+      expect(plan.reviewReasons).not.toContain('DEAL_SNAPSHOT_MISMATCH');
+      expect(plan.orderedCommands.map((c) => c.kind)).not.toContain('create_deal');
+      // The newer preparation discarded the old projection: the operation applies without publishing it.
+      const sent = writes();
+      readBackWritten();
+      expect(await f.tool('automation_reconcile_operation', { operationId: operation.operationId })).toMatchObject({
+        reconciled: true,
+        state: 'applied',
+        contextPublished: false,
+      });
+      expect(writes()).toBe(sent);
       expect(f.network).not.toHaveBeenCalled();
     } finally {
       await f.client.close();

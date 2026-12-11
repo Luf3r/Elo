@@ -39,6 +39,7 @@ export interface CommandsDeps {
   getWorkflow: (workId: string) => WorkflowState | undefined;
   getExecutionPolicy: () => AutomationPolicy | undefined;
   putReview: (review: WorkflowReview) => void;
+  closeOperationReview: (operationId: string) => void;
 }
 
 /** Manages execution operations, dispatch authorization checks and command reservations. */
@@ -105,6 +106,8 @@ export class CommandsRepository {
           state: 'open',
           reasons: status.pendingReasons.length ? status.pendingReasons : ['COMMAND_REQUIRES_REVIEW'],
         });
+      // An operation proven applied no longer needs its operation review.
+      if (operation && status.state === 'applied') this.deps.closeOperationReview(operation.operationId);
       return status;
     });
   }

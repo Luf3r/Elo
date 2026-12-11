@@ -67,14 +67,27 @@ export async function readCatalogAndHydrateStep(
   const retained = await ctx.repository.getPreparationBasis(state.customerId);
   state.hydration ??= { offset: 0, records: [], deals: [], sources: [], missingReasons: [] };
   const hydration = state.hydration;
+  // A deal confirmed by its create command belongs to the demand even before the context that
+  // records `dealRef` is published (for example while the operation that created it is in review).
+  const dealOf = (demand: (typeof retained.demands)[number]) => {
+    if (demand.dealRef) return demand.dealRef;
+    const receipt = retained.commands.find((c) => c.command.commandKey === `deal:${demand.demandId}`)?.receipt;
+    return receipt?.state === 'confirmed' && receipt.crmRef?.kind === 'deal'
+      ? { kind: 'deal' as const, id: receipt.crmRef.id }
+      : undefined;
+  };
+  const dealTargets = retained.demands.flatMap((d) => {
+    const ref = dealOf(d);
+    return ref ? [{ ref, demand: d }] : [];
+  });
   const targets = [
     ...state.candidates.candidates.map((c) => ({ ref: c.ref, demand: undefined })),
-    ...retained.demands.flatMap((d) => (d.dealRef ? [{ ref: d.dealRef, demand: d }] : [])),
+    ...dealTargets,
   ].slice(0, 100);
   if (
     retained.demands.length > 100 ||
     retained.commands.length > 500 ||
-    state.candidates.candidates.length + retained.demands.filter((d) => d.dealRef).length > 100
+    state.candidates.candidates.length + dealTargets.length > 100
   )
     hydration.missingReasons.push('crm_hydration_limit');
   while (hydration.offset < targets.length) {

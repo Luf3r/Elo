@@ -25,6 +25,7 @@ export const automationOperationCapabilities = {
   status: ['automation:read'],
   updatePolicy: ['automation:manage'],
   reprocess: ['automation:manage', 'chat:read', 'crm:read'],
+  reconcileOperation: ['automation:manage', 'chat:read', 'crm:read'],
 } as const satisfies Record<string, readonly Capability[]>;
 export type AutomationOperation = keyof typeof automationOperationCapabilities;
 

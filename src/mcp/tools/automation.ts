@@ -14,6 +14,7 @@ import {
   listClosuresInputSchema,
   reviewResolutionInputSchema,
   reprocessInputSchema,
+  reconcileOperationInputSchema,
   auditInputSchema,
 } from '../../automation/schemas';
 import { discoveryInputSchema, discoveryTool } from '../../automation/discovery';
@@ -177,5 +178,13 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'Prepare bounded customer/conversation work for a validated from/to interval. Returns a preview for new analysis, retaining uncertain effects and requiring current evidence before another plan can apply.',
     false,
     (s, i) => s.reprocess(i),
+  );
+  register(
+    'automation_reconcile_operation',
+    'reconcileOperation',
+    reconcileOperationInputSchema,
+    'Re-check an operation in review with CRM reads only, for example after a fix to read-back. Never sends a CRM write. Only commands already sent are checked; when every command is proven, the operation becomes applied, its operation review closes and the customer context is published. Otherwise it stays in review with the pending reasons.',
+    false,
+    (s, i) => s.reconcileOperation(i),
   );
 }

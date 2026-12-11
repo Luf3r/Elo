@@ -19,6 +19,7 @@ export type AuditAction =
   | 'review_consumed'
   | 'policy_updated'
   | 'reprocess_requested'
+  | 'operation_reconciled'
   | 'operation_archived'
   | 'work_created'
   | 'lease_acquired'
@@ -40,7 +41,7 @@ export interface AuditDeps {
   getOperation: (id: string) => ExecutionOperation | undefined;
   getExecutionCommand: (key: string) => ExecutionCommand | undefined;
   setOperationStatus: (id: string, status: OperationStatus) => OperationStatus;
-  publishOperationContext: (id: string, renderContext: ContextRenderer) => void;
+  publishOperationContext: (id: string, renderContext: ContextRenderer) => boolean;
 }
 
 const EVIDENCE_TABLES = ['events', 'snapshot_manifest', 'demands', 'facts', 'contexts', 'plans', 'reviews'] as const;

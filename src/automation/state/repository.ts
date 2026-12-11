@@ -95,6 +95,7 @@ export class AccountRepository {
       getWorkflow: (workId) => this.work.getWorkflow(workId),
       getExecutionPolicy: () => this.plans.getExecutionPolicy(),
       putReview: (review) => this.reviews.putReview(review),
+      closeOperationReview: (operationId) => this.reviews.closeOperationReview(operationId),
     });
     this.customers = new CustomersRepository(storage, {
       checkBasis: (basis, allowExpired) => this.work.checkBasis(basis, allowExpired),

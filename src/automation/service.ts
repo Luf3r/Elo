@@ -16,7 +16,7 @@ import { preflight } from './usecases/preflight';
 import { prepare } from './usecases/prepare';
 import { reprocess } from './usecases/reprocess';
 import { listClosures, listReviews, resolveReview } from './usecases/reviews';
-import { getOperation, getStatus } from './usecases/status';
+import { getOperation, getStatus, reconcileOperation } from './usecases/status';
 import { submit } from './usecases/submit';
 
 export { defaultAutomationPolicy, automationActor, persistWorkflow, readWorkflow };
@@ -40,5 +40,6 @@ export function createAutomationService(env: Env, auth: AuthContext, signal?: Ab
     getAudit: (raw: unknown) => getAudit(ctx, raw),
     updatePolicy: (raw: unknown) => updatePolicy(ctx, raw),
     reprocess: (raw: unknown) => reprocess(ctx, raw),
+    reconcileOperation: (raw: unknown) => reconcileOperation(ctx, raw),
   };
 }

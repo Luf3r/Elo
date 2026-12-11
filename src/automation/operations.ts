@@ -361,7 +361,7 @@ export type ExecutionRepository = Pick<
   | 'settleReconciliation'
   | 'setOperationStatus'
 > & {
-  publishOperationContext(operationId: string): void;
+  publishOperationContext(operationId: string): boolean;
 };
 export type AsyncRepository = {
   [K in keyof ExecutionRepository]: (
