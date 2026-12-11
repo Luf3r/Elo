@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.6.4` | `de4351b` | `a31b75f4-d801-42be-8343-525d3634e37b` | 2026-12-11 | Recusa do Agendor sem efeito, recibos padronizados nas atualizações e `crm_update_deal_status` |
 | `0.6.3` | `0ed7dce` | `fc95191b-7bf0-4d0e-ba7d-85946c943fec` | 2026-12-11 | `crm_retry_operation`, reconciliação esperando o orçamento, liberação de comandos sem efeito e operações acessíveis após reconectar o conector; rollout 50/100% a partir do staging |
 | `0.6.2` | `a1dbfe3` | `52ada45d-c4d8-4f25-ae4f-3f0276981113` | 2026-12-11 | `test:contract` e `verify:mcp` voltam a funcionar contra a produção, comandos recusados antes do envio informam `COMMAND_NEVER_SENT`; rollout 50/100% a partir do staging |
 | `0.6.1` | `8ea6c6e` | `bd2fef54-1d1b-46b9-aad7-59519832795d` | 2026-12-10 | Leituras e escritas diretas do MCP esperam pelo orçamento compartilhado, `retryAfterSeconds` nos erros e `crm_update_*` enfileirados respondem `queued`; rollout 10/50/100% a partir do staging |
@@ -34,6 +35,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+## [0.6.5] — 2026-12-11
 
 - **Reconciliação aponta para `crm_retry_operation`**: em 2026-12-11, já na 0.6.3, `automation_reconcile_operation` das escritas diretas paradas (propostas 1582, 1679 e 1722) respondia só `UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN`, e o agente concluiu que não havia caminho de recuperação. Agora, quando a leitura prova que nenhuma tentativa de uma escrita direta chegou ao CRM, a resposta inclui `RETRY_AVAILABLE`, indicando que `crm_retry_operation` pode reenviá-la. Nada é enviado pela reconciliação.
 
