@@ -1,4 +1,5 @@
 import { BudgetDeferredError } from '../src/automation/state/budget';
+import { SafeError } from '../src/shared/errors';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
@@ -107,6 +108,15 @@ async function scenario(
   vi.spyOn(crm, 'createAgendorCrmClient').mockReturnValue({
     ...crmClient,
     searchPeople: async () => ({ items: [], pageInfo }),
+    searchDeals: async (input: { personId?: number; organizationId?: number }) => ({
+      items: [...records.values()].filter(
+        (r) =>
+          r !== undefined &&
+          ((input.personId !== undefined && r.person === input.personId) ||
+            (input.organizationId !== undefined && r.organization === input.organizationId)),
+      ),
+      pageInfo,
+    }),
     searchOrganizations: async () => ({
       items: options.homonym
         ? [
@@ -804,7 +814,7 @@ describe('synthetic agent over an authenticated MCP SDK connection', () => {
       expect(await f.tool('automation_reconcile_operation', { operationId: operation.operationId })).toMatchObject({
         reconciled: false,
         state: 'review',
-        pendingReasons: ['COMMAND_NOT_DISPATCHED'],
+        pendingReasons: ['COMMANDS_RELEASED'],
       });
       expect(f.write.mock.calls.length + f.stageWrites.length).toBe(sent);
       expect(vi.mocked(crm.createAgendorCrmClient).mock.lastCall?.[1]).toMatchObject({
@@ -824,6 +834,85 @@ describe('synthetic agent over an authenticated MCP SDK connection', () => {
       expect(retry.reviewReasons).not.toContain('DEAL_SNAPSHOT_MISMATCH');
       expect(retry.orderedCommands.map((c) => c.kind)).not.toContain('create_deal');
       expect(f.write.mock.calls.length).toBe(1);
+      expect(f.network).not.toHaveBeenCalled();
+    } finally {
+      await f.client.close();
+    }
+  });
+
+  it('recovers a demand whose deal command exhausted its attempts before 0.6.2', async () => {
+    const f = await scenario({ mode: 'apply', nativePerson: true });
+    try {
+      const plan = await f.submit(scenarioAnalysis(f.work, 'person'));
+      expect(plan.orderedCommands.map((c) => c.kind)).toEqual(['create_deal', 'change_stage']);
+      f.write.mockImplementationOnce(async () => {
+        throw new SafeError('UPSTREAM_RATE_LIMITED', 'Synthetic rate limit.', true, 429, undefined, 1);
+      });
+      const queued = await f.apply(plan, 'exhausted-deal');
+      expect(queued.state).toBe('queued');
+      // As a release before 0.6.2 left it: attempts exhausted, without the never-sent mark.
+      await runInDurableObject(f.env.AUTOMATION_STATE.get(accountState(f.env).id), (_instance, ctx) => {
+        const row = ctx.storage.sql
+          .exec<{ command_key: string; data: string }>(
+            "SELECT command_key, data FROM execution_commands WHERE command_key LIKE 'deal:%'",
+          )
+          .one();
+        const ledger = JSON.parse(row.data) as Record<string, unknown>;
+        ledger.state = 'review';
+        ledger.attempts = 5;
+        ledger.receipt = { ...(ledger.receipt as object), state: 'review' };
+        ctx.storage.sql.exec(
+          'UPDATE execution_commands SET data = ?, next_attempt_at = 0 WHERE command_key = ?',
+          JSON.stringify(ledger),
+          row.command_key,
+        );
+        ctx.storage.sql.exec("UPDATE commands SET state = 'review' WHERE command_key = ?", row.command_key);
+      });
+      await accountState(f.env).setOperationStatus(queued.operationId, {
+        operationId: queued.operationId,
+        state: 'review',
+        receipts: [],
+        pendingReasons: ['ATTEMPTS_EXHAUSTED'],
+      });
+      await runInDurableObject(f.env.AUTOMATION_STATE.get(accountState(f.env).id), (_instance, ctx) => {
+        ctx.storage.sql.exec('UPDATE work SET expires_at = 0');
+      });
+      const next = await f.tool<{ state: string; work: PreparedWork }>('automation_prepare_sync', {
+        requestId: 'cycle-after-exhausted-deal',
+        target: { kind: 'conversation', conversationId: 101 },
+        mode: 'apply',
+      });
+      // Before the fix the demand stalled for good: the next cycle went to review with
+      // DEAL_SNAPSHOT_MISMATCH because the exhausted command still held the deal's key.
+      const stalled = await f.submit(scenarioAnalysis(next.work, 'person'), next.work);
+      expect(stalled.reviewReasons).toEqual(['DEAL_SNAPSHOT_MISMATCH']);
+      // Reconciliation proves by reads that no deal with this title exists under the person and
+      // releases the commands; nothing is sent to the CRM.
+      const sent = f.write.mock.calls.length;
+      const reconciled = await f.tool<{ state: string; released: string[]; pendingReasons: string[] }>(
+        'automation_reconcile_operation',
+        { operationId: queued.operationId },
+      );
+      expect(reconciled).toMatchObject({ state: 'review', pendingReasons: ['COMMANDS_RELEASED'] });
+      expect(reconciled.released.map((key) => key.split(':')[0])).toEqual(['deal', 'stage']);
+      expect(f.write.mock.calls.length).toBe(sent);
+      const reviews = await f.tool<{ reviews: { reviewId: string }[] }>('automation_list_reviews');
+      expect(reviews.reviews.map((r) => r.reviewId)).not.toContain('operation-review:' + queued.operationId);
+      // The next cycle plans the deal again under the same keys and applies it.
+      await runInDurableObject(f.env.AUTOMATION_STATE.get(accountState(f.env).id), (_instance, ctx) => {
+        ctx.storage.sql.exec('UPDATE work SET expires_at = 0');
+      });
+      const again = await f.tool<{ state: string; work: PreparedWork }>('automation_prepare_sync', {
+        requestId: 'cycle-after-release',
+        target: { kind: 'conversation', conversationId: 101 },
+        mode: 'apply',
+      });
+      const recovered = await f.submit(scenarioAnalysis(again.work, 'person'), again.work);
+      expect(recovered.reviewReasons ?? []).toEqual([]);
+      expect(recovered.orderedCommands.map((c) => c.kind)).toEqual(['create_deal', 'change_stage']);
+      const final = await f.apply(recovered, 'cycle-after-release');
+      expect(final).toMatchObject({ state: 'applied' });
+      expect(f.write.mock.calls.length).toBe(sent + 1);
       expect(f.network).not.toHaveBeenCalled();
     } finally {
       await f.client.close();
@@ -901,7 +990,9 @@ describe('synthetic agent over an authenticated MCP SDK connection', () => {
       const plan = await f.submit(scenarioAnalysis(f.work));
       const status = await f.apply(plan, 'bound-request');
       expect(status.state).toBe('applied');
-      const foreign = createAutomationService(f.env, { ...f.actor, clientId: 'foreign-client' });
+      const reconnected = createAutomationService(f.env, { ...f.actor, clientId: 'reconnected-client' });
+      await expect(reconnected.getOperation(status.operationId)).resolves.toMatchObject({ state: 'applied' });
+      const foreign = createAutomationService(f.env, { ...f.actor, userId: 'foreign-user' });
       await expect(foreign.getOperation(status.operationId)).rejects.toThrow();
       await expect(
         foreign.apply({ planId: plan.planId, planVersion: plan.version, requestId: 'bound-request' }),

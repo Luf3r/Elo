@@ -5,7 +5,9 @@ import { createAgendorCrmClient, INTERACTIVE_BUDGET_MAX_WAIT_MS } from '../clien
 import { reconcileCommand } from '../execution/reconciliation';
 import { SafeError } from '../../shared/errors';
 import { reconcileOperationInputSchema } from '../schemas';
-import type { ExecutionCommand } from '../operations';
+import { canonical, type ExecutionCommand } from '../operations';
+import { proveNoEffect } from '../execution/effect-proof';
+import type { CrmMutationRef } from '../../agendor/crm/types';
 import { automationActor, readWorkflow, unavailable, type WorkflowContext } from './context';
 
 const key = z.string().trim().min(1).max(200);
@@ -37,11 +39,9 @@ export async function reconcileOperation(ctx: WorkflowContext, raw: unknown) {
   const { operationId } = parseInput(reconcileOperationInputSchema, raw);
   const caller = automationActor(ctx.auth);
   const operation = await ctx.repository.getOperation(operationId);
-  if (
-    !operation ||
-    operation.input.authorization.actor.userId !== caller.userId ||
-    operation.input.authorization.actor.clientId !== caller.clientId
-  )
+  // Operations belong to the person: another OAuth client of the same user (a reconnection) can
+  // still read and reconcile them, by CRM reads only.
+  if (!operation || operation.input.authorization.actor.userId !== caller.userId)
     return unavailable('Operation unavailable.');
   const workflow = await readWorkflow(ctx.repository, operation.input.basis.lease.workId);
   if (!workflow || (workflow.chatAccountId !== undefined && workflow.chatAccountId !== ctx.env.AGENDOR_CHAT_ACCOUNT_ID))
@@ -50,32 +50,62 @@ export async function reconcileOperation(ctx: WorkflowContext, raw: unknown) {
     throw new SafeError('CONFLICT', 'Only an operation in review can be reconciled.', false, 409);
   const reads = reconciliationReads(ctx);
   const pending: string[] = [];
-  for (const command of operation.input.authorization.plan.orderedCommands) {
-    const ledger = await ctx.repository.getExecutionCommand(command.commandKey);
-    // The operation stopped before reserving this command, so nothing was sent for it.
-    if (!ledger) {
-      pending.push('COMMAND_NOT_DISPATCHED');
-      continue;
-    }
-    if (ledger.operationId !== operationId) {
+  const possibleEffects: CrmMutationRef[] = [];
+  // Whether a command may have reached the CRM without proof either way: then nothing is released.
+  let blocked = false;
+  const commandKeys = operation.input.authorization.plan.orderedCommands.map((c) => c.commandKey);
+  for (const commandKey of commandKeys) {
+    const ledger = await ctx.repository.getExecutionCommand(commandKey);
+    if (ledger && ledger.operationId !== operationId) {
       pending.push('COMMAND_OWNED_BY_OTHER_OPERATION');
+      blocked = true;
       continue;
     }
-    if (ledger.state === 'confirmed') continue;
-    // Every attempt was rejected before sending: there is no CRM effect to look for.
-    if (ledger.neverSent) {
-      pending.push('COMMAND_NEVER_SENT');
+    if (ledger?.state === 'confirmed') continue;
+    if (ledger?.released) {
+      pending.push('COMMANDS_RELEASED');
       continue;
     }
-    // A command never sent has no effect to prove; reading the CRM cannot attribute one to it.
-    if (neverDispatched(ledger)) {
-      pending.push('COMMAND_NOT_DISPATCHED');
+    // Every attempt was rejected before sending, or none was made: there is no CRM effect to look for.
+    if (!ledger || ledger.neverSent || neverDispatched(ledger)) {
+      pending.push(ledger?.neverSent ? 'COMMAND_NEVER_SENT' : 'COMMAND_NOT_DISPATCHED');
       continue;
     }
-    const result = await reconcileCommand(command.commandKey, { repository: ctx.repository, reads });
-    if (result.state !== 'confirmed') pending.push(...result.reviewReasons);
+    const result = await reconcileCommand(commandKey, { repository: ctx.repository, reads });
+    if (result.state === 'confirmed') continue;
+    const proof = await proveNoEffect(
+      await ctx.repository.getExecutionCommand(commandKey),
+      operation,
+      { repository: ctx.repository, reads },
+      { reconciled: true },
+    );
+    if (proof.state === 'confirmed') continue;
+    pending.push(...result.reviewReasons);
+    if (proof.state === 'blocked') {
+      blocked = true;
+      pending.push(...proof.reasons);
+      possibleEffects.push(...(proof.possibleEffects ?? []));
+    }
   }
-  if (pending.length) return { ...operation.status, reconciled: false, pendingReasons: [...new Set(pending)] };
+  // Every unconfirmed command is proven without effect. An automation operation cannot send again
+  // (its authorization is gone), so it gives the commands up and the customer's next cycle plans them
+  // again under the same keys. Direct writes are resumed with crm_retry_operation instead.
+  if (pending.length && !blocked && !workflow.direct) {
+    const expected = canonical(
+      await Promise.all(commandKeys.map(async (key) => (await ctx.repository.getExecutionCommand(key)) ?? null)),
+    );
+    const released = await ctx.repository.releaseCommands(operationId, expected);
+    await ctx.repository.recordOperationReleased(operationId, caller);
+    const status = await ctx.repository.getOperation(operationId);
+    return { ...status!.status, reconciled: false, released };
+  }
+  if (pending.length)
+    return {
+      ...operation.status,
+      reconciled: false,
+      pendingReasons: [...new Set(pending)],
+      ...(possibleEffects.length ? { possibleEffects } : {}),
+    };
   const status = await ctx.repository.setOperationStatus(operationId, {
     operationId,
     state: 'applied',
@@ -95,11 +125,9 @@ export async function getOperation(ctx: WorkflowContext, raw: string) {
   const id = parseInput(key, raw);
   const caller = automationActor(ctx.auth);
   const operation = await ctx.repository.getOperation(id);
-  if (
-    !operation ||
-    operation.input.authorization.actor.userId !== caller.userId ||
-    operation.input.authorization.actor.clientId !== caller.clientId
-  )
+  // Operations belong to the person: another OAuth client of the same user (a reconnection) can
+  // still read and reconcile them, by CRM reads only.
+  if (!operation || operation.input.authorization.actor.userId !== caller.userId)
     return unavailable('Operation unavailable.');
   const workflow = await readWorkflow(ctx.repository, operation.input.basis.lease.workId);
   if (!workflow || (workflow.chatAccountId !== undefined && workflow.chatAccountId !== ctx.env.AGENDOR_CHAT_ACCOUNT_ID))

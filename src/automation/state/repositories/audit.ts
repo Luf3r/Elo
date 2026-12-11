@@ -21,6 +21,7 @@ export type AuditAction =
   | 'reprocess_requested'
   | 'operation_reconciled'
   | 'operation_retried'
+  | 'operation_released'
   | 'operation_archived'
   | 'work_created'
   | 'lease_acquired'

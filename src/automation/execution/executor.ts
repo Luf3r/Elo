@@ -109,7 +109,8 @@ export async function resumeOperation(operation: ExecutionOperation, deps: Execu
   if (operation.status.state === 'applied') return operation.status;
   for (const command of operation.input.authorization.plan.orderedCommands) {
     let ledger = await deps.repository.getExecutionCommand(command.commandKey);
-    if (!ledger) {
+    // A released key was proven without effect by its old operation: this operation takes it over.
+    if (!ledger || (ledger.released && ledger.operationId !== operation.operationId)) {
       if (expired(operation)) return status(operation, deps, 'authorization_expired', ['AUTHORIZATION_EXPIRED']);
       ledger = await deps.repository.reserveExecutionCommand(operation.operationId, command.commandKey);
     }

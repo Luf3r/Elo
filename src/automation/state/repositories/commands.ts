@@ -26,6 +26,7 @@ import type {
   WorkLease,
 } from '../../types';
 import type { WorkRow } from './work';
+import { releaseCommands } from './commands-release';
 
 type CommandRow = {
   command_key: string;
@@ -165,6 +166,13 @@ export class CommandsRepository {
     });
   }
 
+  /** See {@link releaseCommands}. */
+  releaseCommands(operationId: string, expected: string): string[] {
+    return this.storage.transactionSync(() =>
+      releaseCommands(this.storage.sql, this.store, this.deps, operationId, expected),
+    );
+  }
+
   setOperationStatus(...args: Parameters<OperationsStore['setOperationStatus']>) {
     return this.storage.transactionSync(() => {
       const status = this.store.setOperationStatus(...args);
@@ -271,7 +279,9 @@ export class CommandsRepository {
       const row = this.sql
         .exec<CommandRow>('SELECT * FROM commands WHERE command_key = ?', input.command.commandKey)
         .toArray()[0];
-      if (row) {
+      // A released row was proven without effect; its key is taken over by the new reservation below.
+      const released = row?.state === ('released' as CommandRow['state']);
+      if (row && !released) {
         const customer = this.sql
           .exec<{ customer_id: string }>('SELECT customer_id FROM work_customers WHERE work_id = ?', row.work_id)
           .toArray()[0];
@@ -303,6 +313,20 @@ export class CommandsRepository {
         state: 'reserved',
         updatedFields: [],
       };
+      if (row && released) {
+        // Keep the row and its monotonic version; only the owner and the reservation change.
+        this.sql.exec(
+          'UPDATE commands SET operation_id = ?, work_id = ?, digest = ?, fence = ?, version = version + 1, state = ?, receipt = ? WHERE command_key = ?',
+          input.operationId,
+          input.lease.workId,
+          fingerprint,
+          input.lease.fence,
+          'reserved',
+          JSON.stringify(receipt),
+          input.command.commandKey,
+        );
+        return { state: 'reserved', version: row.version + 1, fence: input.lease.fence };
+      }
       this.sql.exec(
         'INSERT INTO commands VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
         input.command.commandKey,

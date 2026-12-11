@@ -109,6 +109,12 @@ export class AutomationAccount extends DurableObject<Env> {
   async rearmOperation(...args: Parameters<AccountRepository['rearmOperation']>) {
     return this.repository.rearmOperation(...args);
   }
+  async releaseCommands(operationId: string, expected: string) {
+    return this.repository.releaseCommands(operationId, expected);
+  }
+  async recordOperationReleased(id: string, owner: WorkLease['owner']) {
+    return this.repository.recordAudit('operation_released', id, 1, owner);
+  }
   async recordOperationRetried(id: string, owner: WorkLease['owner']) {
     return this.repository.recordAudit('operation_retried', id, 1, owner);
   }
