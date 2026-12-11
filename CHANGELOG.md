@@ -30,6 +30,9 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **`automation_reconcile_operation`** (nova ferramenta, `automation:manage`, `chat:read`, `crm:read`): reverifica só por leitura uma operação em `review` do mesmo ator, sem enviar escrita ao CRM. Só os comandos já enviados são conferidos. Com todos comprovados, a operação vira `applied`, a revisão da operação é fechada, a auditoria registra `operation_reconciled` e o contexto é publicado (`contextPublished` informa se foi). Antes, uma operação em revisão não tinha caminho de volta: no piloto da conversa 1589, a mudança de etapa feita com sucesso ficou em revisão pelo bug de leitura corrigido na 0.5.2, e o cliente parou de avançar.
+- **Hidratação do negócio pelo recibo de criação**: a preparação passa a ler o negócio de uma demanda sem `dealRef` quando o comando `deal:<demandId>` está confirmado com referência ao CRM. Antes, se a operação que criou o negócio terminasse em revisão, o contexto não era publicado, a demanda não recebia `dealRef` e o ciclo seguinte parava em `DEAL_SNAPSHOT_MISMATCH`.
+
 ## [0.5.2] — 2026-12-08
 
 - **Confirmação da mudança de etapa**: o Agendor recebe a etapa como `{ funnel, dealStage }` (ID do funil e sequência), mas devolve na leitura `dealStage: { id, sequence, funnel: { id } }`, sem `funnel` no primeiro nível. O Elo comparava a leitura com o formato de escrita, então toda mudança de etapa feita com sucesso terminava em revisão com `UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN` (piloto da conversa 1589, negócio 47588513). Agora a confirmação compara `dealStage.sequence` e `dealStage.funnel.id`.

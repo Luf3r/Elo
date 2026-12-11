@@ -75,5 +75,6 @@ export {
   listClosuresInputSchema,
   closureRecordSchema,
   reprocessInputSchema,
+  reconcileOperationInputSchema,
   automationStatusSchema,
 } from './schemas/operations';

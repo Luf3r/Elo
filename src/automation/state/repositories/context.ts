@@ -247,26 +247,27 @@ export class ContextRepository {
     });
   }
 
-  publishOperationContext(id: string, renderContext: ContextRenderer): void {
-    this.storage.transactionSync(() => {
+  /** Returns whether the operation's context was published (or its direct work completed). */
+  publishOperationContext(id: string, renderContext: ContextRenderer): boolean {
+    return this.storage.transactionSync(() => {
       const operation = this.deps.getOperation(id);
-      if (!operation || operation.status.state !== 'applied') return;
+      if (!operation || operation.status.state !== 'applied') return false;
       const basis = operation.input.basis;
       if (this.deps.getWorkflow(basis.lease.workId)?.direct) {
         this.completeDirectOperation(id);
-        return;
+        return true;
       }
       const current = this.sql
         .exec<{ version: number }>('SELECT version FROM contexts WHERE customer_id = ?', basis.customerId)
         .toArray()[0];
-      if ((current?.version ?? 0) > basis.contextVersion) return;
+      if ((current?.version ?? 0) > basis.contextVersion) return false;
       const pending = this.sql
         .exec<{ data: string | null }>(
           'SELECT data FROM facts WHERE fact_id = ? AND valid = 1',
           'customer-context:' + basis.customerId,
         )
         .toArray()[0];
-      if (!pending?.data) return;
+      if (!pending?.data) return false;
       const envelope = readJson(contextProjectionEnvelopeSchema, pending.data, 'facts.data');
       if (canonical(envelope.basis) !== canonical(basis)) throw Error('CONTEXT_STALE');
       for (const command of operation.input.authorization.plan.orderedCommands) {
@@ -312,6 +313,7 @@ export class ContextRepository {
         'customer-context:' + basis.customerId,
       );
       this.refreshCustomerContext(basis.customerId, basis.contextVersion, renderContext, true);
+      return true;
     });
   }
 

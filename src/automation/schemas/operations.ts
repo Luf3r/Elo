@@ -51,6 +51,8 @@ export const reprocessInputSchema = z
   })
   .refine((v) => Date.parse(v.from) <= Date.parse(v.to), 'Invalid time range.')
   .refine((v) => v.target.kind !== 'pending', 'Reprocessing requires a bounded conversation/customer target.');
+/** Re-check, by CRM reads only, an operation that ended in review. */
+export const reconcileOperationInputSchema = z.strictObject({ operationId: key });
 export const automationStatusSchema = z.strictObject({
   mode: automationPolicySchema.shape.mode,
   policyVersion: version,

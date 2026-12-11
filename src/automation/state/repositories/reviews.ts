@@ -49,6 +49,23 @@ export class ReviewsRepository {
     );
   }
 
+  closeOperationReview(operationId: string): void {
+    const reviewId = 'operation-review:' + operationId;
+    const row = this.sql
+      .exec<{ data: string | null }>('SELECT data FROM reviews WHERE review_id = ?', reviewId)
+      .toArray()[0];
+    if (!row?.data) return;
+    const review = readJson(workflowReviewSchema, row.data, 'reviews.data');
+    if (review.state !== 'open') return;
+    const resolved: WorkflowReview = { ...review, state: 'resolved', version: review.version + 1 };
+    this.sql.exec(
+      'UPDATE reviews SET version = ?, data = ? WHERE review_id = ?',
+      resolved.version,
+      JSON.stringify(resolved),
+      reviewId,
+    );
+  }
+
   listReviews(input: ListReviewsInput, owner: WorkLease['owner']) {
     const rows = this.sql
       .exec<{ data: string }>(

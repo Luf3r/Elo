@@ -40,7 +40,7 @@ Os escopos são granulares e **não implicam uns aos outros**. A descoberta em `
 | `chat:read` | 8 ferramentas somente leitura do Agendor Chat | Conta fixa (`7001`); sem endpoints de envio ou alteração no Chat. |
 | `automation:read` | `automation_get_operation`, `automation_get_status`, `automation_list_audit`, `automation_get_customer_context`*, `automation_list_reviews`*, `automation_list_closures`* | *`context`, `reviews` e `closures` exigem também `chat:read` e `crm:read`. |
 | `automation:process` | `automation_preflight_sync`*, `automation_discover_pending`*, `automation_prepare_sync`*, `automation_submit_analysis`*, `automation_apply_plan`** | *Exigem também `chat:read` + `crm:read`. **Apply deriva e exige os escopos CRM de cada comando (`commandCapability`) e `policy.mode === "apply"`. |
-| `automation:manage` | `automation_resolve_review`*, `automation_reprocess`*, `automation_update_policy`** | *Exigem também `chat:read` + `crm:read`. **Update policy exige os escopos CRM habilitados no patch. |
+| `automation:manage` | `automation_resolve_review`*, `automation_reprocess`*, `automation_reconcile_operation`*, `automation_update_policy`** | *Exigem também `chat:read` + `crm:read`. **Update policy exige os escopos CRM habilitados no patch. |
 | `offline_access` | Emissão de refresh token (35 dias) | Sem este escopo, o token não é renovável. |
 
 Autorizações operacionais (`AuthorizedPlan`) têm validade máxima de **5 minutos** (`300_000` ms) limitada à expiração do token OAuth do ator, e nunca são renovadas em background pela fila ou cron.
