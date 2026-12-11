@@ -144,10 +144,16 @@ export class CustomersRepository {
             .map((d) => d.demandId)
             .filter(
               (id) =>
-                this.sql.exec('SELECT 1 FROM commands WHERE command_key = ? LIMIT 1', `deal:${id}`).toArray().length >
-                  0 ||
-                this.sql.exec('SELECT 1 FROM execution_commands WHERE command_key = ? LIMIT 1', `deal:${id}`).toArray()
-                  .length > 0,
+                // A released deal command was proven without effect, so the demand may plan its deal again.
+                this.sql
+                  .exec("SELECT 1 FROM commands WHERE command_key = ? AND state != 'released' LIMIT 1", `deal:${id}`)
+                  .toArray().length > 0 ||
+                this.sql
+                  .exec(
+                    "SELECT 1 FROM execution_commands WHERE command_key = ? AND json_extract(data, '$.released') IS NULL LIMIT 1",
+                    `deal:${id}`,
+                  )
+                  .toArray().length > 0,
             ),
           reservations,
           pendingReview: reviewed?.pending,

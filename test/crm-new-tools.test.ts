@@ -163,7 +163,7 @@ describe('direct coordinated CRM tools', () => {
     expect(second).toMatchObject({ state: 'applied', pendingReasons: [] });
     expect(posts).toBe(2);
   });
-  it('reconciles an uncertain operation using only GETs and its original actor', async () => {
+  it('reconciles an uncertain operation using only GETs and its original user', async () => {
     let sent = false;
     const fetch = vi.fn(async (request: Request) => {
       if (request.method === 'POST') {
@@ -185,7 +185,7 @@ describe('direct coordinated CRM tools', () => {
     });
     const service = createAutomationService(env, { ...actor, scopes: ['automation:read'] });
     await expect(
-      createAutomationService(env, { ...actor, clientId: 'other', scopes: ['automation:read'] }).getOperation(
+      createAutomationService(env, { ...actor, userId: 'other', scopes: ['automation:read'] }).getOperation(
         result.operationId,
       ),
     ).rejects.toThrow();

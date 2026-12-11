@@ -4,6 +4,7 @@ import { budgetMock, testEnv } from './helpers';
 import { executeDirectCommand } from '../src/automation/direct';
 import { retryDirectOperation } from '../src/automation/direct-retry';
 import { accountState } from '../src/automation/state/budget';
+import { createAutomationService } from '../src/automation/service';
 import type { Env } from '../src/env';
 
 const actor = {
@@ -145,7 +146,7 @@ describe('crm_retry_operation', () => {
     expect(state.listings).toBe(0);
   });
 
-  it('refuses another actor and a missing scope', async () => {
+  it('lets the same person retry from a reconnected OAuth client, but not another person', async () => {
     const { state } = agendor();
     const env = budgetedEnv();
     const queued = await executeDirectCommand(env, actor, 'crm_create_deal', input);
@@ -153,12 +154,27 @@ describe('crm_retry_operation', () => {
     state.accept = true;
     const posts = state.posts;
     await expect(
-      retryDirectOperation(env, { ...actor, clientId: 'other' }, { operationId: queued.operationId }),
+      retryDirectOperation(env, { ...actor, userId: 'someone-else' }, { operationId: queued.operationId }),
     ).rejects.toThrow();
     await expect(
       retryDirectOperation(env, { ...actor, scopes: ['crm:enrich'] }, { operationId: queued.operationId }),
     ).rejects.toMatchObject({ requiredScope: 'crm:create' });
     expect(state.posts).toBe(posts);
+    // Reconnecting a connector registers a new OAuth client for the same person.
+    const reconnected = { ...actor, clientId: 'reconnected-client' };
+    await expect(
+      createAutomationService(env, { ...reconnected, scopes: ['automation:read'] }).getOperation(queued.operationId),
+    ).resolves.toMatchObject({ state: 'review' });
+    await expect(retryDirectOperation(env, reconnected, { operationId: queued.operationId })).resolves.toMatchObject({
+      state: 'applied',
+      retried: true,
+    });
+    expect(state.posts).toBe(posts + 1);
+    // The request now belongs to the client that finished it.
+    await expect(executeDirectCommand(env, reconnected, 'crm_create_deal', input)).resolves.toMatchObject({
+      state: 'applied',
+      operationId: queued.operationId,
+    });
   });
 
   it('resends an old organization only when no organization created since has its name or CNPJ', async () => {

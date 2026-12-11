@@ -45,6 +45,8 @@ export interface ExecutionCommand {
   reservationVersion: number;
   /** Review reached only through known pre-send rejections: no attempt can have reached the CRM. */
   neverSent?: true;
+  /** Proven without CRM effect and given up by its operation: a later plan may reserve the key again. */
+  released?: true;
 }
 export const executionOperationSchema: z.ZodType<ExecutionOperation> = z.strictObject({
   operationId: z.string().min(1).max(200),
@@ -65,6 +67,7 @@ export const executionCommandSchema: z.ZodType<ExecutionCommand> = z.strictObjec
   fence: z.number().int().positive(),
   reservationVersion: z.number().int().positive(),
   neverSent: z.literal(true).optional(),
+  released: z.literal(true).optional(),
 });
 export { canonical };
 export async function payloadDigest(value: unknown): Promise<string> {
@@ -205,7 +208,8 @@ export class OperationsStore {
     const command = operation.input.authorization.plan.orderedCommands.find((c) => c.commandKey === commandKey);
     if (!command) throw Error('COMMAND_NOT_AUTHORIZED');
     const previous = this.getExecutionCommand(commandKey);
-    if (previous) {
+    // A released key was proven without effect and given up by its old operation: it can be taken over.
+    if (previous && !(previous.released && previous.operationId !== operationId)) {
       if (canonical(command) !== canonical(previous.command)) throw Error('IDEMPOTENCY_CONFLICT');
       if (previous.operationId !== operationId) throw Error('COMMAND_OWNED_BY_OTHER_OPERATION');
       return previous;
@@ -213,7 +217,7 @@ export class OperationsStore {
     const reservation = await this.hooks.reserve(this.reservation(operation, command));
     return this.storage.transactionSync(() => {
       const raced = this.getExecutionCommand(commandKey);
-      if (raced) return raced;
+      if (raced && !(raced.released && raced.operationId !== operationId)) return raced;
       const record: ExecutionCommand = {
         operationId,
         command,
@@ -248,6 +252,7 @@ export class OperationsStore {
       const operation = this.getOperation(operationId);
       const command = this.getExecutionCommand(commandKey);
       if (!operation || !command || command.operationId !== operationId) throw Error('OPERATION_UNAVAILABLE');
+      if (command.released) throw Error('COMMAND_RELEASED');
       if (!['ready', 'retry'].includes(command.state) || command.nextAttemptAt > Date.now()) return;
       if (command.attempts >= 5) {
         // Only `retry` results lead back here, and each one is a known rejection before sending.

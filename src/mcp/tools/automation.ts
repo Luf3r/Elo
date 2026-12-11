@@ -183,7 +183,7 @@ export function registerAutomation(server: McpServer, env: Env, auth: AuthContex
     'automation_reconcile_operation',
     'reconcileOperation',
     reconcileOperationInputSchema,
-    'Re-check an operation in review with CRM reads only, for example after a fix to read-back. Never sends a CRM write. Only commands already sent are checked; when every command is proven, the operation becomes applied, its operation review closes and the customer context is published. Otherwise it stays in review with the pending reasons.',
+    'Re-check an operation in review with CRM reads only, for example after a fix to read-back. Never sends a CRM write. Only commands already sent are checked; when every command is proven, the operation becomes applied, its operation review closes and the customer context is published. When the unconfirmed commands of an automation plan are proven by reads never to have reached the CRM, they are released (COMMANDS_RELEASED, released keys) so the next customer cycle plans them again; otherwise it stays in review with the pending reasons and possibleEffects.',
     false,
     (s, i) => s.reconcileOperation(i),
   );
