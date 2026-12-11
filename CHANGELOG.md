@@ -8,6 +8,7 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 | Versão | Commit | ID de versão Cloudflare | Data | Resumo |
 |---|---|---|---|---|
+| `0.6.0` | `d1a3a2f` | `39172883-1e04-4e3b-9234-89a1442fe017` | 2026-12-10 | `automation_reconcile_operation` e hidratação do negócio pelo recibo de criação; rollout 10/50/100% a partir do staging |
 | `0.5.2` | `e698703` | `9f040467-18f7-43ed-82c1-bd565c86b435` | 2026-12-08 | Etapa do negócio lida no formato aninhado do Agendor, na confirmação da mudança de etapa e na hidratação; rollout 10/50/100% a partir do staging |
 | `0.5.1` | `762025c` | `7bf20dcc-ddcb-4347-b250-58dcfd6aae68` | 2026-12-08 | Demanda analisada em preview ganha negócio em `apply` e `oauth:login --manage --reuse-client`; rollout 10/50/100% a partir do staging |
 | `0.5.0` | `e5185bb` | `ccdd79a2-73de-45a3-a438-cbf6e080ee25` | 2026-12-08 | Organização vinculada à pessoa do contato entra como candidata a cliente e o submit orienta escolher a empresa; rollout 10/50/100% a partir do staging |
@@ -30,6 +31,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 | `0.1.0` *(MVP)* | `fa4b908` | `7e6bdf1d-9f39-4435-959d-b000e1c0674f` | 2026-10-21 | Publicação inicial com leituras CRM e autenticação por token de teste (descontinuada) |
 
 ## [Não publicado]
+
+## [0.6.1] — 2026-12-10
 
 - **Leituras interativas esperam pelo orçamento compartilhado**: as ferramentas MCP de leitura do CRM (`crm_get_*`, `crm_search_*`, `crm_list_tasks`, `crm_find_person_by_email`, `crm_get_configuration`) e do Chat (`chat_*`) passam a aguardar o `retryAt` devolvido pelo gate do DO, até uma janela de `10 s` e no máximo 4 novas tentativas, em vez de falhar na hora com `UPSTREAM_RATE_LIMITED` (HTTP `429`). Num teste no MCP de produção em 2026-12-10, 6 leituras de CRM em paralelo resultaram em 4 sucessos e 2 erros `429` do próprio orçamento (`4` reservas a cada `10 s` por produto), não do Agendor. O mesmo teste mostrou listagens do Chat encerrando com cobertura parcial (`read_deferred`). O limite de 4 reservas não mudou; tentativas rejeitadas continuam sem consumir reserva. Preparação, discovery e fila mantêm o comportamento anterior (`deferred` com `retryAt` ou reagendamento).
 - **Escritas diretas também esperam**: `crm_create_*`, `crm_enrich_*`, `crm_update_task` e os 4 `crm_update_*` legados aguardam o orçamento por até `10 s` nas leituras de catálogo, antes de reservar o comando. No envio ao CRM, a espera é de até `5 s`, porque acontece depois de o executor reservar o envio, cujo prazo de recuperação é de `30 s`. Se a requisição for cancelada durante a espera, o comando continua tratado como não enviado e é reagendado, nunca marcado como incerto.
