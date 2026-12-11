@@ -123,10 +123,14 @@ describe('CRM tool boundary', () => {
   it('refuses upstream quota exhaustion before any fetch', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const env = testEnv();
-    budgetMock(env).mockResolvedValue({ allowed: false, retryAt: Date.now() + 10_000 });
+    // retryAt beyond the interactive wait window fails at once and tells the agent when to retry.
+    budgetMock(env).mockResolvedValue({ allowed: false, retryAt: Date.now() + 60_000 });
     const { data } = await callTool('crm_search_people', {}, env);
     expect(data.result?.isError).toBe(true);
-    expect(readToolJson<ToolErrorBody>(data).error.code).toBe('UPSTREAM_RATE_LIMITED');
+    expect(readToolJson<ToolErrorBody>(data).error).toMatchObject({
+      code: 'UPSTREAM_RATE_LIMITED',
+      retryAfterSeconds: expect.any(Number) as number,
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
   it('returns instruction-like CRM text as data without further calls', async () => {
