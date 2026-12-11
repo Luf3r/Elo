@@ -34,6 +34,8 @@ Todas as mudanças notáveis de `elo-agendor-mcp` estão documentadas neste arqu
 
 ## [Não publicado]
 
+- **Reconciliação aponta para `crm_retry_operation`**: em 2026-12-11, já na 0.6.3, `automation_reconcile_operation` das escritas diretas paradas (propostas 1582, 1679 e 1722) respondia só `UPSTREAM_EFFECT_NOT_UNIQUELY_PROVEN`, e o agente concluiu que não havia caminho de recuperação. Agora, quando a leitura prova que nenhuma tentativa de uma escrita direta chegou ao CRM, a resposta inclui `RETRY_AVAILABLE`, indicando que `crm_retry_operation` pode reenviá-la. Nada é enviado pela reconciliação.
+
 ## [0.6.3] — 2026-12-11
 
 - **`crm_retry_operation`** (nova ferramenta, `crm:create`, `crm:enrich` ou `crm:write`): retoma uma escrita direta (`crm_create_*`, `crm_enrich_*`, `crm_update_*`) parada em `review` ou `authorization_expired`, com o mesmo `operationId`, comando e `requestId`. Em 2026-12-11, 3 de 11 criações de negócio (propostas 1582, 1679 e 1722) esgotaram as tentativas antes da 0.6.2 e ficaram em `review` com `ATTEMPTS_EXHAUSTED`, sem a marcação `COMMAND_NEVER_SENT`. Repetir o pedido devolvia a operação parada, e `automation_reconcile_operation` só lê, então não havia como terminá-las. A ferramenta só reenvia quando prova que nenhuma tentativa anterior chegou ao CRM:
